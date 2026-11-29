@@ -5,7 +5,7 @@
   <p><strong>One collection. Seventeen scripts. Your adventure, your rules.</strong></p>
   <p>Characters with their own lives · Persistent worlds · RPG mechanics · Cleaner stories</p>
   <p>
-    <a href="./src-V5/"><img alt="Version 5.6.0" src="https://img.shields.io/badge/VERSION-5.6.0-6759D1?style=for-the-badge" /></a>
+    <a href="./src-V5/"><img alt="Version 5.6.1" src="https://img.shields.io/badge/VERSION-5.6.1-6759D1?style=for-the-badge" /></a>
     <img alt="17 integrated scripts" src="https://img.shields.io/badge/SCRIPTS-17-2E8B80?style=for-the-badge" />
     <img alt="AI Dungeon" src="https://img.shields.io/badge/PLATFORM-AI%20DUNGEON-252A34?style=for-the-badge" />
   </p>
@@ -33,7 +33,7 @@ Version 4 was a collection of largely independent scripts. Version 5 takes a dif
 > [!NOTE]
 > Every module is optional. You don't need to enable everything to enjoy MMS. The host automatically manages compatibility and overlapping responsibilities. 'All On' enables all toggles, but the host may defer optional work or select one of two overlapping features.
 
-## What's new in V5.6.0?
+## What's new in V5.6.1?
 
 | Improvement | What it means for you |
 |:--|:--|
@@ -58,23 +58,23 @@ Version 4 was a collection of largely independent scripts. Version 5 takes a dif
 
 ### 2. Install the four script files
 
-Open the [V5 source folder](./src-V5/). Replace the contents of each corresponding scripting tab with the matching **V5.6.0** code. Do not mix versions.
+Open the [V5 source folder](./src-V5/). Replace the contents of each corresponding scripting tab with the matching **V5.6.1** code. Do not mix versions.
 
 | AI Dungeon tab | What to paste |
 |:--|:--|
 | **Library** | [Full Library code](./src-V5/library.js) — use **Raw** or download it, then copy the entire file. |
-| **Input** | The Input script from the V5 folder, or the exact V5.6.0 code below. |
-| **Context** | The Context script from the V5 folder, or the exact V5.6.0 code below. |
-| **Output** | The Output script from the V5 folder, or the exact V5.6.0 code below. |
+| **Input** | The Input script from the V5 folder, or the exact V5.6.1 code below. |
+| **Context** | The Context script from the V5 folder, or the exact V5.6.1 code below. |
+| **Output** | The Output script from the V5 folder, or the exact V5.6.1 code below. |
 
 > [!IMPORTANT]
 > The Library contains all 17 modules. The other three scripts call the Library; they are not standalone installations. Paste each file into the correct tab, then press **Save**.
 
 <details>
-<summary><b>Input — V5.6.0 code (click to expand)</b></summary>
+<summary><b>Input — V5.6.1 code (click to expand)</b></summary>
 
 ```javascript
-// MASTER SCRIPT V5.6.0 — Input
+// MASTER SCRIPT V5.6.1 — Input
 const modifier = (text) => {
   const original = (
     typeof text === "string" && text.length
@@ -92,7 +92,7 @@ const modifier = (text) => {
     }
     return { text: original };
   } catch (error) {
-    log("MCP V5.6.0 input error:", error);
+    log("MCP V5.6.1 input error:", error);
     return { text: original };
   }
 }
@@ -103,10 +103,10 @@ modifier(text)
 </details>
 
 <details>
-<summary><b>Context — V5.6.0 code (click to expand)</b></summary>
+<summary><b>Context — V5.6.1 code (click to expand)</b></summary>
 
 ```javascript
-// MASTER SCRIPT V5.6.0 — Context
+// MASTER SCRIPT V5.6.1 — Context
 const modifier = (text) => {
   const original = (
     typeof text === "string" && text.length
@@ -126,7 +126,7 @@ const modifier = (text) => {
     }
     return { text: original };
   } catch (error) {
-    log("MCP V5.6.0 context error:", error);
+    log("MCP V5.6.1 context error:", error);
     return { text: original };
   }
 }
@@ -137,10 +137,10 @@ modifier(text)
 </details>
 
 <details>
-<summary><b>Output — V5.6.0 code (click to expand)</b></summary>
+<summary><b>Output — V5.6.1 code (click to expand)</b></summary>
 
 ```javascript
-// MASTER SCRIPT V5.6.0 — Output
+// MASTER SCRIPT V5.6.1 — Output
 const modifier = (text) => {
   const original = (
     typeof text === "string" && text.length
@@ -167,7 +167,7 @@ const modifier = (text) => {
     }
     return { text: withLeadingSpace(original) };
   } catch (error) {
-    log("MCP V5.6.0 output error:", error);
+    log("MCP V5.6.1 output error:", error);
     return { text: withLeadingSpace(original) };
   }
 }
@@ -184,11 +184,11 @@ Start or resume a test adventure and take a turn. Open the **⚙️ Master Scrip
 Change a script's `false` to `true`, save/close the card, and perform another action to apply the changes. Individual modules may create their own settings or status cards when scheduled.
 
 <details>
-<summary><b>◈ Preview the actual V5.6.0 control panel</b></summary>
+<summary><b>◈ Preview the actual V5.6.1 control panel</b></summary>
 
 ```text
 ╭── ◈ MASTER SCRIPT ◈ ──╮
-  V5.6.0  •  0/17 enabled
+  V5.6.1  •  0/17 enabled
 ╰────────────────────────╯
 Enable All: false
 Disable All: false
@@ -335,7 +335,7 @@ Tracks character appearance, identity, personality, relationships, beliefs, expe
 <details>
 <summary><b>05 · Slow Burn — Let relationships develop naturally</b></summary>
 
-Tracks character-specific progression from 0 to 100 and supplies stage-based guidance for the AI. V5.6.0 supports independent progression for multiple NPCs.
+Tracks character-specific progression from 0 to 100 and supplies stage-based guidance for the AI. V5.6.1 supports independent progression for multiple NPCs.
 
 **How to use**
 1. Enable `Slow Burn`.
@@ -481,7 +481,7 @@ Adds levels, health, mana, energy, skills, talents, inventory and character attr
 | `/help modifiers` | Race modifiers |
 | `/help multiplayer` | Party setup and supported multiplayer commands |
 
-**Tip:** Talents consume EP; skills consume MP. V5.6.0 uses stricter resource checks. `/end` locks TAS's internal gameplay system; `/start` unlocks it. TAS inventory remains independent of SIS and RealmHeart. Shared slash commands may be routed to another enabled module.
+**Tip:** Talents consume EP; skills consume MP. V5.6.1 uses stricter resource checks. `/end` locks TAS's internal gameplay system; `/start` unlocks it. TAS inventory remains independent of SIS and RealmHeart. Shared slash commands may be routed to another enabled module.
 
 [Original creator thread](https://discord.com/channels/903327676884979802/1394478059381592194)
 
@@ -637,7 +637,7 @@ Enter these as in-game actions (plain slash commands). The `/mms` prefix is spec
 
 | Problem | Try this |
 |:--|:--|
-| No MCP card | Verify all four script tabs contain matching V5.6.0 code, scripting is enabled, and you have taken a turn. Check console logs and Story Card availability. |
+| No MCP card | Verify all four script tabs contain matching V5.6.1 code, scripting is enabled, and you have taken a turn. Check console logs and Story Card availability. |
 | A module's card hasn't appeared | Confirm its toggle, take a few ordinary turns, and use `/mms status`. The scheduler may defer optional work; some cards require triggers. |
 | A model task seems stuck | Use `/mms cancel`, check `/mms errors`, then retry if appropriate. Some generation tasks legitimately take several Continue actions. |
 | Unexpected inventory totals | Check which module owns the item; the inventories and wallets are separate by default. |
@@ -650,7 +650,7 @@ Enter these as in-game actions (plain slash commands). The `/mms` prefix is spec
 
 ## Changelog
 
-### V5.6.0 — Stability, compatibility & quality of life
+### V5.6.1 — Stability, compatibility & quality of life
 
 - Reduced the risk of errors, stuck tasks and unintended state changes.
 - Improved how the collection shares processing time and context space.
