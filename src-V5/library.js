@@ -1,13 +1,13 @@
 /* ============================================================
-   MASTER SCRIPT V5.6.0 — QOL Update
+   MASTER SCRIPT V5.6.1 — QOL Update
    - Please Enjoy
    - Zoocata
    ============================================================ */
 
 const MCPV5_VERSION = 5;
 const MCPV5_SCHEMA_VERSION = 4;
-const MCPV5_BUILD_VERSION = "5.6.0";
-const MCPV5_PATCH = "5.6.0-clean-panel";
+const MCPV5_BUILD_VERSION = "5.6.1";
+const MCPV5_PATCH = "5.6.1-regression-hotfix";
 const MCPV5_CARD_KEYS = "__MCP_EXACT_SCRIPT_COLLECTION__";
 const MCPV5_CARD_TITLE = "⚙️ Master Script Control Panel";
 const MCPV5_CARD_TYPE = "_MCP_V5_";
@@ -1202,7 +1202,7 @@ function MCPV5CanonicalEntry(enabled, settings, plan, status) {
     ["GAMEPLAY", ["living_meters","true_auto_stats","stackable_inventory","realmheart"]],
     ["OUTPUT", ["ar","usc_e","dice_roll","coin_flip"]]
   ];
-  const lines = ["╭── ◈ MASTER SCRIPT ◈ ──╮", "  V5.6.0  •  " + count + "/17 enabled", "╰────────────────────────╯", "Enable All: false", "Disable All: false", "Preset: Custom"];
+  const lines = ["╭── ◈ MASTER SCRIPT ◈ ──╮", "  V5.6.1  •  " + count + "/17 enabled", "╰────────────────────────╯", "Enable All: false", "Disable All: false", "Preset: Custom"];
   for (const [name, ids] of groups) lines.push("", "◆ " + name, ...ids.map(id => MCPV5Name(id) + ": " + (enabled[id] === true)));
   lines.push("", "◆ PERFORMANCE", "Workload Guard: " + settings.workloadGuard, "Hook Budget Milliseconds: " + settings.hookBudgetMs,
     "Hook Safety Margin Milliseconds: " + settings.hookSafetyMarginMs, "Diagnostics: " + settings.diagnostics,
@@ -1292,7 +1292,7 @@ function MCPV5SyncControls() {
   root.enabled = enabled;
   root.settings = settings;
   MCPV6CleanupDisabled(previousEnabled, enabled);
-  const notes = ["MASTER SCRIPT V5.6.0", "Set Preset to Roleplay, RPG, Lightweight, All On or All Off; resets to Custom.", "Use /mms help for commands.", "", "LAST HOOK", JSON.stringify(root.lastRun || {}), "", "HEALTH", ...Object.entries(root.scheduler.heartbeat || {}).map(([id,b]) => MCPV5Name(id)+": runs "+b.runs+", deferred "+b.deferrals+", failures "+b.failures), "", "RECENT DIAGNOSTICS", ...(root.diagnostics || []).slice(-8).map(d=>d.kind+": "+d.data)].join("\n").slice(0,9000);
+  const notes = ["MASTER SCRIPT V5.6.1", "Set Preset to Roleplay, RPG, Lightweight, All On or All Off; resets to Custom.", "Use /mms help for commands.", "", "LAST HOOK", JSON.stringify(root.lastRun || {}), "", "HEALTH", ...Object.entries(root.scheduler.heartbeat || {}).map(([id,b]) => MCPV5Name(id)+": runs "+b.runs+", deferred "+b.deferrals+", failures "+b.failures), "", "RECENT DIAGNOSTICS", ...(root.diagnostics || []).slice(-8).map(d=>d.kind+": "+d.data)].join("\n").slice(0,9000);
   if (card.description !== notes) card.description = notes;
   root.status = status;
   root.planSummary = MCPV5PlanSummary(plan).slice(0, 16);
@@ -2788,7 +2788,7 @@ function MCPV5RecordDiagnostic(kind, data) {
   root.diagnostics.push(row);
   root.diagnostics = root.diagnostics.slice(-30);
   if (root.settings && root.settings.diagnostics) {
-    log("MCP V5.6.0", row.kind, row.data);
+    log("MCP V5.6.1", row.kind, row.data);
   }
 }
 
@@ -3857,6 +3857,152 @@ function MCPV5SelectOutputProposal(baseText, proposals, plan, commandOwner) {
 }
 
 function MCPV5Create_inner_package() {
+  // Inner Self hotfix: recognize only an authorized leading thought prefix.
+  let innerThoughtConsumed = false;
+  function MCPV6ReadInnerThoughtPrefix(source, authorized) {
+    if (!authorized || typeof source !== "string") return null;
+    const LIMIT = 12000, BLOCK_LIMIT = 16;
+    const end = Math.min(source.length, LIMIT);
+    const closeFor = {"(": ")", "[": "]", "{": "}"};
+    const quoteFor = {"`": "`", '"': '"', "'": "'", "“": "”", "‘": "’", "«": "»", "„": "“", "「": "」"};
+    const white = p => { while (p < end && /\s/.test(source[p])) p++; return p; };
+    const word = s => /^[A-Za-z0-9_]+$/.test(s);
+    const blocks = [];
+    let cursor = white(0), fence = false;
+    if (source.startsWith("```", cursor)) {
+      const line = /^```(?:[A-Za-z0-9_-]+)?[ \t]*\r?\n/.exec(source.slice(cursor, Math.min(cursor + 80, end)));
+      if (!line) return null;
+      cursor += line[0].length;
+      fence = true;
+    }
+  
+    function one(from) {
+      let p = white(from), wrapper = "";
+      for (const candidate of ["**", "__", "~~", "*"]) {
+        if (source.startsWith(candidate, p)) { wrapper = candidate; p = white(p + candidate.length); break; }
+      }
+      const open = source[p], close = closeFor[open];
+      if (!close) return null;
+      const bodyStart = p + 1;
+      p = white(bodyStart);
+      const head = /^([A-Za-z0-9_]{1,120})\s*(={1,3}|:{1,3})\s*/.exec(source.slice(p, end));
+      let operationEnd, bodyEnd, repaired = false;
+      if (!head) {
+        const deletion = /^(?:delete|forget|remove|del)\s+([A-Za-z0-9_]{1,120})\s*/i.exec(source.slice(p, end));
+        if (!deletion) return null;
+        bodyEnd = p + deletion[0].length;
+        if (source[bodyEnd] !== close) return null;
+        operationEnd = bodyEnd + 1;
+      } else {
+        p += head[0].length;
+        const quote = source[p], closingQuote = quoteFor[quote];
+        if (closingQuote) {
+          const valueStart = p + 1;
+          let found = false;
+          for (let q = valueStart; q < end; q++) {
+            if (source[q] === "\\") { q++; continue; }
+            if (source[q] !== closingQuote) continue;
+            const after = white(q + 1);
+            if (source[after] === close) {
+              bodyEnd = q + 1;
+              operationEnd = after + 1;
+              found = true;
+              break;
+            }
+            // Repair only an omitted final bracket after a fully closed, terminal
+            // sentence. Never infer a missing quote or a boundary inside prose.
+            // Whitespace after the quote belongs to the untouched narrative.
+            const completedSentence = /[.!?…][ \t]*$/.test(source.slice(valueStart, q));
+            const separatedTail = q + 1 === source.length || /\s/.test(source[q + 1]);
+            const next = source[after];
+            if (completedSentence && separatedTail && !/[)\]}=:]/.test(next || "")) {
+              bodyEnd = q + 1;
+              operationEnd = q + 1;
+              repaired = true;
+              found = true;
+              break;
+            }
+          }
+          if (!found || bodyEnd - valueStart <= 1) return null;
+        } else {
+          // Bare identifier = rename; unquoted prose is accepted only within a
+          // complete, single-line operation. Do not infer any missing delimiter.
+          const valueStart = p;
+          for (; p < end; p++) {
+            if (source[p] === close) break;
+            if (/[()\[\]{}\r\n]/.test(source[p])) return null;
+          }
+          if (p >= end || source[p] !== close) return null;
+          const value = source.slice(valueStart, p).trim();
+          if (!value || (!word(value) && !/\S\s+\S/.test(value))) return null;
+          bodyEnd = p;
+          operationEnd = p + 1;
+        }
+      }
+      let consumed = operationEnd;
+      if (wrapper) {
+        const wrapperAt = white(consumed);
+        if (!source.startsWith(wrapper, wrapperAt)) return null;
+        consumed = wrapperAt + wrapper.length;
+      }
+      return {
+        // Canonical outer brackets let the existing interpreter process mixed
+        // bracket styles and quoted brackets without re-scanning the narrative.
+        block: "(" + source.slice(bodyStart, bodyEnd).trim() + ")",
+        end: consumed,
+        repaired
+      };
+    }
+  
+    while (blocks.length < BLOCK_LIMIT && cursor < end) {
+      const result = one(cursor);
+      if (!result) break;
+      blocks.push(result.block);
+      cursor = result.end;
+    }
+    if (!blocks.length) {
+      // Legacy models sometimes omit the opening bracket or prefix a thought
+      // with a label. Repair only recognizable, quoted assignment syntax.
+      const label = /^\s*(?:Thought|Inner Self|Private thought)\s*:\s*/i.exec(source);
+      if (label && /^[({\[]/.test(source.slice(label[0].length))) {
+        const parsed = MCPV6ReadInnerThoughtPrefix(source.slice(label[0].length), true);
+        if (parsed) return {...parsed, rawPrefix: label[0] + parsed.rawPrefix, prefixEnd: label[0].length + parsed.prefixEnd};
+      }
+      const bare = /^\s*([A-Za-z][A-Za-z0-9_]{0,59}\s*=\s*)(`[^`]{1,4000}`|"[^"\r\n]{1,4000}"|“[^”]{1,4000}”)(?=\s|$|[)\]}])/u.exec(source.slice(0,end));
+      if (bare) {
+        const n = bare[0].length + (/^[)\]}]/.test(source.slice(bare[0].length)) ? 1 : 0);
+        return {blocks:["("+bare[1]+bare[2]+")"], prefixEnd:n, rawPrefix:source.slice(0,n), narrative:source.slice(n)};
+      }
+      // Only unmistakable assignment operations (not ordinary parentheses)
+      // may be recovered from later narrative, and only on an authorized turn.
+      const embedded = /\(([A-Za-z][A-Za-z0-9_]{0,59})\s*=\s*(`[^`]{1,4000}`|"[^"\r\n]{1,4000}"|“[^”]{1,4000}”)\s*\)\s*$/g;
+      const ranges = []; let match;
+      while (source.length <= end && ranges.length < BLOCK_LIMIT && (match = embedded.exec(source))) {
+        // Only a terminal, separate first-person private operation is repaired.
+        // Ordinary parentheticals or fictional notation in the middle stay intact.
+        const before=source.slice(0,match.index);
+        if (!/[.!?][\s\n]+$/.test(before) || /^\s*[(\[{]/.test(before) || !/^[`"“]\s*(?:I\b|my\b|me\b)/i.test(match[2])) break;
+        ranges.push({start:match.index,end:embedded.lastIndex,block:match[0].trimEnd()});
+      }
+      if (ranges.length) {
+        let narrative = "", at=0;
+        for(const r of ranges){narrative+=source.slice(at,r.start);at=r.end;}
+        narrative+=source.slice(at);
+        return {blocks:ranges.map(r=>r.block),prefixEnd:0,rawPrefix:ranges.map(r=>r.block).join("\n"),narrative:narrative.trimEnd()};
+      }
+      return null;
+    }
+    if (fence) {
+      const fenceAt = white(cursor);
+      if (!source.startsWith("```", fenceAt)) return null;
+      cursor = fenceAt + 3;
+    }
+    // Reaching the operation bound with further explicit task syntax should not
+    // partially publish a remaining block. Leave handling to caller diagnostics.
+    if (blocks.length === BLOCK_LIMIT && one(cursor)) return null;
+    return {blocks, prefixEnd: cursor, rawPrefix: source.slice(0, cursor), narrative: source.slice(cursor)};
+  }
+
   // Your "Library" tab should look like this
 
   /**
@@ -5736,7 +5882,8 @@ function MCPV5Create_inner_package() {
           }
           text ||= "\u200B";
           return;
-      } else if ((text.includes(">>>") && text.includes("<<<")) || (3000 < text.length)) {
+      } else if ((text.includes(">>>") && text.includes("<<<")) ||
+          ((3000 < text.length) && !(typeof IS.agent === "string" && IS.agent.trim()))) {
 
           IS.agent = "";
           return;
@@ -5880,92 +6027,15 @@ function MCPV5Create_inner_package() {
 
       text = text.replace(/[\u200B-\u200D]+/g, "");
       const expectedThought = typeof IS.agent === "string" && IS.agent.trim().length > 0;
-      const validThought = /^\s*[({\[]\s*(?:(?:delete|forget|remove)\s+[A-Za-z0-9_]+|[A-Za-z0-9_]+\s*=\s*(?:`[^`\r\n]{1,600}`|[A-Za-z0-9_]+))\s*[)}\]]/.exec(text);
-      if (!expectedThought || !validThought) { IS.agent = ""; return; }
-      const protectedNarrative = text.slice(validThought[0].length);
-      // Only the authorized leading envelope participates in the legacy parser.
-      text = validThought[0];
+      const envelope = MCPV6ReadInnerThoughtPrefix(text, expectedThought);
+      if (!envelope) { IS.agent = ""; return; }
+      const protectedNarrative = envelope.narrative;
+      const blocks = envelope.blocks;
+      // The legacy interpreter sees only identified operations. Parentheses,
+      // quotes and formatting in the story never enter its cleanup pass.
+      text = blocks.join("\n");
+      innerThoughtConsumed = true;
 
-      if (!/[()\[\]{}]/.test(text) && ((
-          /^\s*(?:del(?:et(?:e[ds]?|ing))?|for(?:get(?:s|ting)?|got(?:ten)?)|remov(?:e[ds]?|ing))(?:[\s_]*(?:key(?:_name)?|thought|memory|unwanted(?:_key)?))?[\s=:]*[a-z0-9A-Z]*_+[a-z0-9A-Z]/i
-      ).test(text) || /^\s*[a-z0-9A-Z_]+\s*=/.test(text))) {
-
-          text = `(${text.trimStart()}`;
-      }
-
-      const blocks = [];
-      for (const [open, close] of [
-
-          ["(", ")"],
-          ["[", "]"],
-          ["{", "}"]
-      ]) {
-
-          const pass = (() => {
-              if (!text.includes(open)) {
-
-                  return true;
-              }
-
-              const rightIndex = text.lastIndexOf(open);
-              const rightOfOpen = text.slice(rightIndex);
-              if (rightOfOpen.includes(close)) {
-
-                  return false;
-              }
-
-              for (const pattern of [
-
-                  /^[(\[{]\s*(?:del(?:et(?:e[ds]?|ing))?|for(?:get(?:s|ting)?|got(?:ten)?)|remov(?:e[ds]?|ing))(?:[\s_]*(?:key(?:_name)?|thought|memory|unwanted(?:_key)?))?[\s=:]*[a-z0-9A-Z]*_[a-z0-9A-Z_]+/i,
-
-                  /^[(\[{]\s*[a-z0-9A-Z_]+\s*=+\s*[a-z0-9A-Z]*_[a-z0-9A-Z_]+/,
-
-                  /[.?!‽…。！？‼⁇⁈⁉¿*¡%_–−‒—~-]["'`«»„“”「」´‘’‟‚‛]/
-              ]) {
-                  const match = rightOfOpen.match(pattern);
-                  if (match) {
-                      // Found a good insertion point
-                      const index = rightIndex + match.index + match[0].length;
-                      text = `${text.slice(0, index)}${close}${text.slice(index)}`;
-                      return false;
-                  }
-              }
-              // No boundary inferred -> Append the current close symbol to the end
-              text = `${text.trimEnd()}${close}`;
-              return false;
-          })();
-          if (text.includes(close)) {
-              // Handle orphaned closing brackets (no matching open)
-              if (!text.slice(0, text.indexOf(close)).includes(open)) {
-                  // Close without open, prepend an open
-                  text = `${open}${text.trimStart()}`;
-              }
-          } else if (pass) {
-              // No brackets of this type, try next
-              continue;
-          }
-          // Extract all outermost blocks of this bracket type
-          let depth = 0;
-          let start = -1;
-          for (let i = 0; i < text.length; i++) {
-              if (text[i] === open) {
-                  if (depth === 0) {
-                      // Start of a new block
-                      start = i;
-                  }
-                  depth++;
-              } else if (text[i] === close) {
-                  depth--;
-                  if ((depth === 0) && (start !== -1)) {
-                      // End of a block, capture it
-                      blocks.push(text.slice(start, i + 1));
-                      start = -1;
-                  }
-              }
-          }
-          // Only process the first identified bracket type per turn
-          break;
-      }
       /**
        * Normalizes a thought string for storage
        * Cleans up formatting quirks from model output
@@ -6306,7 +6376,7 @@ function MCPV5Create_inner_package() {
           .replace(/\n\n\n+/g, "\n\n")
       );
 
-      text = protectedNarrative;
+      text = config.debug ? envelope.rawPrefix + protectedNarrative : protectedNarrative;
       if (text === "") {
 
           text = (IS.encoding === "") ? "\u200B" : IS.encoding;
@@ -8642,6 +8712,11 @@ function MCPV5Create_inner_package() {
               ) {
                   AC.generation.cooldown--;
               }
+              // Capture the complete task suffix before the legacy trimming pass.
+              // A partial machine instruction must never own the next response.
+              const taskMarker = isGenerating ? "%@GEN@%" : isCompressing ? "%@COM@%" : "";
+              const taskIndex = taskMarker ? context.lastIndexOf(taskMarker) : -1;
+              const taskSuffix = taskIndex >= 0 ? context.slice(taskIndex) : "";
               if (shouldTrimContext()) {
 
                   const recentStoryPattern = /Recent\s*Story\s*:\s*([\s\S]*?)(%@GEN@%|%@COM@%|\s\[\s*Author's\s*note\s*:|$)/i;
@@ -8701,6 +8776,13 @@ function MCPV5Create_inner_package() {
                       .replaceAll("{%@MEM@%", "{ Memories:\n")
                       .replaceAll("%@MEM@%}", " }")
                   );
+              }
+              if ((isGenerating || isCompressing) && (!taskSuffix || !context.endsWith(taskSuffix))) {
+                  // Do not consume ordinary narrative as generation data. The host
+                  // cancels/requeues the outstanding task at the Context boundary.
+                  MCPV61AutoTaskTruncated = true;
+                  CODOMAIN.initialize(TEXT);
+                  break;
               }
               if (isGenerating || isCompressing) {
                   state.InnerSelf ??= {};
@@ -11860,6 +11942,7 @@ function MCPV5Create_inner_package() {
   try { globalThis.AutoCards = AutoCards; } catch {}
 
   function runInner(tab) {
+    innerThoughtConsumed = false;
     if (tab === "input") {
       return (function () {
 
@@ -11888,7 +11971,7 @@ function MCPV5Create_inner_package() {
         InnerSelf("output");
         const modifier = (text) => {
 
-          return { text };
+          return { text, __mcpInnerThoughtConsumed: innerThoughtConsumed };
         };
         return modifier(text);
       })();
@@ -14145,6 +14228,7 @@ function MCPV5Create_living_characters() {
       }
 
       const visibleText = captureThought(original);
+      const thoughts=ensureThoughtState();thoughts.pendingChar="";thoughts.candidates=[];
 
       syncCards();
       updateDebugCard();
@@ -14212,6 +14296,8 @@ function MCPV5Create_living_characters() {
       else result = text;
     } catch (e) {
 
+      // MMS owns rollback and private response withholding on required output.
+      if(hook==="output" && MCPV61RequiredOutput("living_characters",MCPV5_ACTIVE_PLAN,text)) throw e;
       debugFallback("catch:" + hook, (e && e.message) ? e.message : String(e));
       result = text;
     }
@@ -14401,7 +14487,7 @@ function MCPV5Create_true_auto_stats() {
     return text;
   }
 
-  function onOutput_TAS(text) {
+  function onOutput_TAS(text, costRecords) {
     text = helpCommandOutput_TAS(text);
 
     if (state.startScript == true && info.actionCount >= 0) {
@@ -14427,7 +14513,7 @@ function MCPV5Create_true_auto_stats() {
       text = detectHurt(text);
       storeStatsToSC();
 
-      text = getNewTalentEP(text);
+      text = getNewTalentEP(text, costRecords);
       storeTalentsToSC();
 
       storeSkillsToSC();
@@ -18893,22 +18979,23 @@ function MCPV5Create_true_auto_stats() {
     }
   }
 
-  function getNewTalentEP(text) {
+  function getNewTalentEP(text, costRecords) {
     state.playerList.forEach(plr => {
       if (state.askEnergyCost[plr] == true) {
 
         const pending = state.players[plr].talents;
         const ix = pending.cost.length - 1;
         const tag = "[TAS_COST:" + plr + ":" + pending.name[ix] + ":";
-        const rows = String(text).split(/\r?\n/);
-        const match = rows.map(line=>line.trim()).find(line=>line.startsWith(tag)&&/^\d+\]$/.test(line.slice(tag.length)));
+        const rows = Array.isArray(costRecords) ? costRecords : [];
+        const matches = rows.filter(line=>line.startsWith(tag));
+        const match = matches.length===1 && /^\d+\]$/.test(matches[0].slice(tag.length)) ? matches[0] : null;
         const amount = match ? Number(match.slice(tag.length,-1)) : NaN;
         if (Number.isSafeInteger(amount) && amount>=1 && amount<=10000) {
           pending.cost[ix]=amount;
-          text=rows.filter(line=>line.trim()!==match).join("\n");
+          // Transport already removed by the host; keep the cleaned narrative.
         } else {
           pending.cost[ix]=Math.max(1,Number(pending.cost[ix])||10);
-          text = "\"" + pending.name[ix] + "\" will cost " + pending.cost[ix] + " energy to use. " + text;
+          state.msgHolder = String(state.msgHolder||"") + "\nTalent cost response invalid or missing; retained " + pending.cost[ix] + " EP for " + pending.name[ix] + ".";
         }
 
         statUp(plr, "intl", randomFloat(0.01, 3));
@@ -20701,7 +20788,7 @@ function MCPV5Create_true_auto_stats() {
     }
   }
 
-  function run(tab) {
+  function run(tab, costRecords) {
     if (tab === "input") {
       return (function () {
 
@@ -20730,7 +20817,7 @@ function MCPV5Create_true_auto_stats() {
       return (function () {
 
         const modifier = (text) => {
-          text = onOutput_TAS(text);
+          text = onOutput_TAS(text, costRecords);
 
           return { text }
         }
@@ -21142,10 +21229,9 @@ function MCPV5Create_story_arc_engine() {
       // Fetch the sc and log the previous arc in sc notes
       const arcSC = storyCards.find(sc => sc.title === "Current Story Arc");
 
-      // Require explicit completion evidence; absence of evidence keeps the beat.
-      match = state.storyArc.match(/^1\.\s.*$/m);
-      const recent=(Array.isArray(history)?history.slice(-6):[]).map(a=>a?.text||a?.rawText||"").join(" ");
-      if(!match || !MCPV6ArcCompleted(match[0],recent))return;
+      // Preserve the configured timed progression from V5.4.6.
+      const match = String(state.storyArc || "").match(/^1\.\s.*$/m);
+      if (!match || !arcSC) return;
       if(match){
         arcSC.description = `Log ${state.turnNum_SAE} | Plot Element Removed:\n${match[0]}\n` + arcSC.description;
       }
@@ -22512,11 +22598,13 @@ function MCPV5Create_stackable_inventory() {
             const rxVerdict = token ? new RegExp("^\\s*(APPROVE|REJECT)\\s+" + token + "\\s*$", "im") : /^\s*(APPROVE|REJECT)\s*$/im;
             const m = String(text || "").match(rxVerdict);
             if (!m || (token && state.vars.mmsGateDelivered !== token)) {
-              text=String(text||"").replace(/^\s*(?:APPROVE|REJECT)(?:\s+G[0-9a-z]+X[0-9a-z]+)?\s*$/gim, "").trim();
+              text="[Inventory request canceled: no valid matching approval. Please retry the command.]";
               MCPV6CancelGate("Inventory request canceled: no valid matching approval. You can retry the command.");
               return;
             }
-            text = String(text).replace(rxVerdict, "").trim();
+            const verdictRows=String(text).match(/^[ \t]*(?:APPROVE|REJECT)(?:[ \t]+G[0-9a-z]+X[0-9a-z]+)?[ \t]*$/gim)||[];
+            if(verdictRows.length!==1){text="[Inventory request canceled: conflicting or duplicate verdicts. Please retry the command.]";MCPV6CancelGate("Inventory request canceled: conflicting or duplicate verdicts.");return;}
+            text = m[1].toUpperCase()==="REJECT" ? "" : String(text).replace(rxVerdict, "").trim();
             state.vars.lastGateVerdict = m[1].toUpperCase();
             state.vars.awaitingGate = false;
 
@@ -44481,6 +44569,9 @@ function characterContinuityRun(hook, incomingText, filterStory) {
   // own text through untouched, which is always a valid result for every hook --
   // for contextAppend it is trivially append-only, so the cache contract holds.
   function hookFailure(error) {
+    // Escalate required output failure to MMS transactional rollback rather
+    // than returning an unprocessed private record to the story.
+    if(hook==="output" && MCPV61RequiredOutput("character_continuity",MCPV5_ACTIVE_PLAN,originalText)) throw error;
     const detail = textOf(error && error.message ? error.message : error);
     try {
       CC.last.error = "The " + hook + " hook failed and its continuity work was withheld: "
@@ -48698,7 +48789,7 @@ function MCPV5Create_ar() {
         .trim()
 
       // Output hook must never return empty text.
-      if (!filtered) filtered = original;
+      if (!filtered) filtered = "…";
 
       if (
         CFG.debug &&
@@ -49109,8 +49200,7 @@ function MCPV5Create_usc_e() {
       const kept = [];
 
       for (const sentence of sentences) {
-        const mode=MCPV5Root().settings.cleanupMode;
-        if (mode!=="Conservative" && aggressiveRegex && aggressiveRegex.test(sentence) && (mode==="Aggressive" || !/["“”]/.test(sentence))) continue;
+        if (aggressiveRegex && aggressiveRegex.test(sentence)) continue;
 
         kept.push(sentence);
       }
@@ -49118,8 +49208,7 @@ function MCPV5Create_usc_e() {
       let result = kept.join("");
 
       if (preciseRegex) {
-        if(MCPV5Root().settings.cleanupMode==="Aggressive")result=result.replace(preciseRegex,"");
-        else result=result.split(/(["“][^"”]*["”])/g).map((part,i)=>i%2?part:part.replace(preciseRegex,(m,offset,whole)=>{const before=whole[offset-1],after=whole[offset+m.length];return before&&/\p{L}/u.test(before)||after&&/\p{L}/u.test(after)?m:"";})).join("");
+        result=result.replace(preciseRegex,"");
       }
       result = result.replace(/[ \t]{2,}/g," ").replace(/[ \t]+([,.;!?])/g, "$1").replace(/,\s*,/g,",").replace(/([.!?])\s*[,;]+/g,"$1");
 
@@ -49191,9 +49280,22 @@ function MCPV5Create_slow_burn() {
       const rate=(label,d)=>{const m=e.match(new RegExp("^"+label+":\\s*([0-9.]+)","im"));const n=m?Number(m[1]):d;return Number.isFinite(n)?Math.min(100,Math.max(0,n)):d;};
       if(tab==="output") {
         const re=new RegExp("^(?:then\\s+)?"+MCPV5EscapeRegExp(name)+"(?![\\p{L}\\p{N}_'-])","iu");
-        const sentences=(text.slice(0,12000).match(/[^.!?\n]+/g)||[]).map(x=>x.trim()).filter(x=>re.test(x)&&/\b(?:you|your)\b/i.test(x)&&!/\b(?:not|never|cannot|would|might|could)\b|n['’]t\b/i.test(x));
-        let delta=0;for(const line of sentences){if(/\b(?:trusts?|thanks?|helps?|supports?|protects?|comforts?|reassures?|confides?|hugs?|kisses?|accepts?|respects?)\b/i.test(line))delta+=rate("Gain Rate",0.2);if(/\b(?:rejects?|insults?|threatens?|betrays?|avoids?|refuses?|shoves?|withdraws?)\b/i.test(line))delta-=rate("Drain Rate",0.5);}
-        const cap=rate("Max Change Per Turn",5);v.level=Math.max(0,Math.min(100,(Number(v.level)||0)+Math.max(-cap,Math.min(cap,delta))));
+        const sentences=(text.slice(0,10000).match(/[^.!?\n]+/g)||[]).map(x=>x.trim()).filter(x=>re.test(x)&&/\b(?:you|your)\b/i.test(x)&&!/\b(?:not|never|no|cannot|without|would|might|could)\b|n['’]t\b/i.test(x));
+        const gainRate=rate("Gain Rate",0.2), drainRate=rate("Drain Rate",0.5);
+      const pos = ["help", "support", "protect", "confide", "nod", "agree", "thank", "polite", "helpful", "share", "listen", "patience", "respect", "kindly", "calm", "pleasant", "thoughtful", "admire", "honest", "cooperate", "assist", "welcome", "comfort", "reassure", "friendly", "softly", "laugh", "chuckled", "curious", "interest", "civility", "courteous", "stable", "blush", "smile", "yield", "soften", "lean", "whisper", "tremble", "warm", "accept", "nuzzle", "giggle", "sigh", "purr", "moan", "relax", "melt", "cuddle", "hug", "kiss", "blossom", "trust", "eager", "comply", "obey", "shiver", "stroke", "caress", "devotion", "flutter", "glow", "radiate"];
+      const neg = ["reject", "betray", "recoil", "cold", "stern", "angry", "refuse", "snap", "distant", "harsh", "glare", "tense", "shove", "push", "slap", "hiss", "growl", "sneer", "scowl", "scoff", "resist", "struggle", "flinch", "avoid", "ignore", "disdain", "disgust", "revolt", "cringe", "stiffen", "withdraw", "shout", "yell", "threaten", "spite", "bitter", "rude", "insult"];
+
+      let change = 0;
+      // Unique Word Check: .includes() only checks if the word exists once in the string,
+      // preventing "sigh sigh sigh" from being counted multiple times.
+      const words = new Set((sentences.join(" ").toLowerCase().match(/\b[a-z]+\b/g) || []));
+      const used = word => words.has(word) || words.has(word + "s") ||
+        words.has(word + "ed") || (word.endsWith("e") && words.has(word + "d"));
+      pos.forEach(word => { if (used(word) && Number.isFinite(gainRate)) change += gainRate; });
+      neg.forEach(word => { if (used(word) && Number.isFinite(drainRate)) change -= drainRate; });
+      
+        const cap=rate("Max Change Per Turn",Infinity);
+        v.level=Math.max(0,Math.min(100,(Number(v.level)||0)+Math.max(-cap,Math.min(cap,change))));
       }
       let stage="Normal behavior.", best=-1;for(const line of e.split("\n")){const m=line.match(/^\s*(\d+):\s*(.*)/);if(m&&+m[1]<=v.level&&+m[1]>best){best=+m[1];stage=m[2];}}
       entries.push("["+name+"'s State: "+stage.slice(0,300)+" ("+v.level.toFixed(1)+"/100)]");
@@ -49477,13 +49579,13 @@ function MCPV5Create_information_firewall() {
 
   function normalizeName(name) {
     name = String(name || "").replace(/[^A-Za-z0-9 _'-]/g, "").replace(/\s+/g, " ").trim();
-    if (!name || STOP_NAMES[name] || /^(?:true|false|automatic|none|null|custom|enabled|disabled|settings|configuration|player|character|npc)$/i.test(name)) return "";
+    if (!name || STOP_NAMES[name] || /^(?:true|false|automatic|none|null|custom|enabled|disabled|settings|configuration|character|npc)$/i.test(name)) return "";
     if (name.length < 2 || name.length > 32) return "";
     return name.charAt(0).toUpperCase() + name.slice(1);
   }
 
   function addKnownCharacters(mem, names) {
-    mem.knownCharacters = uniq((mem.knownCharacters || []).concat(names || [])).slice(0, IF_CONFIG.MAX_NAMES);
+    mem.knownCharacters = uniq((mem.knownCharacters || []).concat(names || [])).filter(name=>name.toLowerCase()!==IF_CONFIG.PLAYER_NAME.toLowerCase()).slice(0, IF_CONFIG.MAX_NAMES);
   }
 
   function splitRosterNames(value) {
@@ -49560,18 +49662,26 @@ function MCPV5Create_information_firewall() {
     for (var i = 0; i < roster.length; i++) {
       var name = normalizeName(roster[i]);
       if (!name) continue;
-      const rec=MCPV5Root().characterRegistry?.[name.toLowerCase()];
-      const forms=[name,...(rec?.aliases||[])];
+      const forms=nameForms(name);
       if(forms.some(form=>new RegExp("(?:^|[^\\p{L}\\p{N}_'-])"+escapeRegExp(form)+"(?=$|[^\\p{L}\\p{N}_'-])","iu").test(textBlock)))out.push(name);
     }
     return uniq(out);
   }
 
+  function nameForms(name) {
+    const registry=MCPV5Root().characterRegistry || {};
+    const rec=registry[String(name).toLowerCase()];
+    return [name,...(rec?.aliases||[]).filter(a=>{
+      const lower=String(a).toLowerCase();
+      return !/^(?:guard|soldier|man|woman|person|stranger|merchant|servant|friend|enemy|player|npc)$/i.test(a) &&
+        !Object.values(registry).some(other=>other!==rec && (String(other.name).toLowerCase()===lower || (other.aliases||[]).some(x=>String(x).toLowerCase()===lower)));
+    })].sort((a,b)=>b.length-a.length);
+  }
   function extractDirectRecipients(value, mem) {
     const line = String(value || "").trim().replace(/^>\s*/, "");
-    return extractNames(line, mem).filter(name => new RegExp(
+    return extractNames(line, mem).filter(name => nameForms(name).some(form=>new RegExp(
       "^(?:you\\s+)?(?:tell|ask|say to|whisper to|explain to|speak to)\\s+" +
-      escapeRegExp(name) + "(?=\\s|[,:\"“.!?]|$)", "i").test(line));
+      escapeRegExp(form) + "(?=\\s|[,:\"“.!?]|$)", "i").test(line)));
   }
 
   function stripInputWrapper(inputText) {
@@ -49696,7 +49806,7 @@ function MCPV5Create_information_firewall() {
 
   function nameInList(name, list) {
     for (var i = 0; i < (list || []).length; i++) {
-      if (list[i] === name) return true;
+      if (nameForms(name).some(form=>String(list[i]).toLowerCase()===String(form).toLowerCase())) return true;
     }
     return false;
   }
@@ -49742,11 +49852,10 @@ function MCPV5Create_information_firewall() {
   function sceneNames(value, mem, entered) {
     const line = String(value || "").replace(/^>\s*/, "").split(/["“]/, 1)[0].trim();
     return extractNames(line, mem).filter(name => {
-      const escaped = escapeRegExp(name);
-      return new RegExp(
-        (entered ? "\\bwith\\s+" + escaped + "(?=[\\s,.!?]|$)|" : "") +
-        "^" + escaped + "\\s+(?:arrives?|enters?|joins?|is here|stands nearby)\\b", "i"
-      ).test(line);
+      return nameForms(name).some(form=>{
+        const escaped=escapeRegExp(form);
+        return new RegExp((entered ? "\\bwith\\s+" + escaped + "(?=[\\s,.!?]|$)|" : "") + "^" + escaped + "\\s+(?:arrives?|enters?|joins?|is here|stands nearby)\\b", "i").test(line);
+      });
     });
   }
 
@@ -49780,19 +49889,20 @@ function MCPV5Create_information_firewall() {
 
   function attribution(mem, sentence) {
     const line = String(sentence || "").trim();
-    const names = extractNames(line, mem).sort((a, b) => b.length - a.length);
-    for (const name of names) {
-      const start = new RegExp("^" + escapeRegExp(name) +
+    const names = extractNames(line, mem);
+    const forms=names.flatMap(name=>nameForms(name).map(form=>({name,form}))).sort((a,b)=>b.form.length-a.form.length);
+    for (const {name,form} of forms) {
+      const start = new RegExp("^" + escapeRegExp(form) +
         "\\s+(?:says?|said|asks?|asked|comments?|remarks?|mentions?|knows?|knew|remembers?|tells?|told|shares?|whispers?|explains?)\\b", "i").exec(line);
       if (!start) continue;
       const tail = line.slice(start[0].length);
       const transfer = /\s(?:tells?|told|shares?|whispers?|explains?|mentions?)$/i.test(start[0]);
-      const recipient = transfer ? names.find(other => other !== name &&
-        new RegExp("^\\s+(?:to\\s+)?" + escapeRegExp(other) +
-          "(?=[\\s,.!?\"“:]|$)", "i").test(tail)) : "";
+      const recipient = transfer ? forms.find(other => other.name !== name &&
+        new RegExp("^\\s+(?:to\\s+)?" + escapeRegExp(other.form) +
+          "(?=[\\s,.!?\"“:]|$)", "i").test(tail))?.name : "";
       return { name, recipient, tail };
     }
-    for(const name of names){const m=new RegExp('^["“]([\\s\\S]{1,800})["”],?\\s*'+escapeRegExp(name)+'\\s+(?:says?|said|asks?|asked|whispers?|replies?|replied)\\b','i').exec(line);if(m)return {name,recipient:"",tail:m[1]};}
+    for(const {name,form} of forms){const m=new RegExp('^["“]([\\s\\S]{1,800})["”],?\\s*'+escapeRegExp(form)+'\\s+(?:says?|said|asks?|asked|whispers?|replies?|replied)\\b','i').exec(line);if(m)return {name,recipient:"",tail:m[1]};}
     return null;
   }
 
@@ -49800,8 +49910,8 @@ function MCPV5Create_information_firewall() {
     for (const sentence of splitSentences(outputText).slice(0, 96)) {
       const line = sentence.trim();
       addPresent(mem, sceneNames(line, mem, false));
-      mem.present = mem.present.filter(name => !new RegExp(
-        "^" + escapeRegExp(name) + "\\s+(?:leaves?|exits?|walks away)\\b", "i").test(line));
+      mem.present = mem.present.filter(name => !nameForms(name).some(form=>new RegExp(
+        "^" + escapeRegExp(form) + "\\s+(?:leaves?|exits?|walks away)\\b", "i").test(line)));
     }
   }
 
@@ -50278,6 +50388,8 @@ function MCPV5RunProfile(id, tab, incomingText, plan, filterStory) {
       return {
         text: result.text,
         stop: result.stop === true,
+        __mcpInnerThoughtConsumed: id === "inner_self" && tab === "output" &&
+          result.__mcpInnerThoughtConsumed === true,
         __mcpOk: true
       };
     }
@@ -50299,7 +50411,7 @@ function MCPV5RunProfile(id, tab, incomingText, plan, filterStory) {
       MCPV5Name(id) + " / " + tab + " / " +
       String(error && error.message ? error.message : error)
     );
-    log("MCP V5.6.0 module error:", MCPV5Name(id), tab, error);
+    log("MCP V5.6.1 module error:", MCPV5Name(id), tab, error);
     return { text: original, __mcpOk: false };
   } finally {
     if (!committed) {
@@ -50388,7 +50500,23 @@ function MCPV5SAEExclusiveTurn(tab, plan) {
   );
 }
 
-function MCPV5ExecutionOrder(tab, plan, schedule) {
+function MCPV61RequiredOutput(id, plan, raw) {
+  if (!plan?.effective?.[id] || plan.dependencyOnly?.[id]) return false;
+  const text=String(raw||"");
+  if(id==="inner_self") return MCPV5InnerSelfTaskActive(plan);
+  if(id==="living_characters") return !!String(state.livingThoughts?.pendingChar||"").trim() || /<(?:LC|CG)_(?:MEMORY|PRIVATE|SEED|CARDS)>/i.test(text);
+  if(id==="character_continuity") return state.characterContinuityStableV1?.currentPlan?.taskDelivered===true || /(?:^|\n)\s*\(?CCO\s+[SNRVT]\s*\|/i.test(text);
+  return false;
+}
+function MCPV61TASRecords(raw) {
+  const records=[];
+  // A complete standalone record is data; inline or malformed records are
+  // never applied. Remove explicit transport tokens, not ordinary narration.
+  const text=String(raw||"").replace(/^[ \t]*(\[TAS_COST:[^\r\n]*\])[ \t]*(?:\r?\n|$)/gmi,(_,record)=>{if(records.length<64 && record.length<=512)records.push(record);return "";})
+    .replace(/\[TAS_COST:[^\]\r\n]*(?:\]|(?=\r?\n|$))/gi, "");
+  return {records,text:text||"\u200B"};
+}
+function MCPV5ExecutionOrder(tab, plan, schedule, raw) {
   const transaction = MCPV5ActiveTransaction(tab, plan);
   if (transaction) return [transaction.owner];
 
@@ -50409,8 +50537,9 @@ function MCPV5ExecutionOrder(tab, plan, schedule) {
   for (let i = 0; i < base.length; i++) {
     const id = base[i];
     if (!plan.effective || plan.effective[id] !== true) continue;
-    if (!allowed.has(id)) continue;
-    if(gatePending&&tab!=="input"&&["inner_self","auto_cards","story_arc_engine","living_characters","character_continuity"].includes(id))continue;
+    const mandatory=tab==="output" && MCPV61RequiredOutput(id,plan,raw);
+    if (!allowed.has(id) && !mandatory) continue;
+    if(gatePending&&tab!=="input"&&!mandatory&&["inner_self","auto_cards","story_arc_engine","living_characters","character_continuity"].includes(id))continue;
     if(plan.authorityEnforcement==="Strict" && !schedule?.commandHint && !schedule?.commandOwner){const caps=MCPV5ModuleCapabilities(id);if(caps.length && caps.every(c=>MCPV5CapabilityRole(id,c,plan)==="observer"))continue;}
 
     // Auto-Cards runs through Inner Self when Inner Self is active,
@@ -50431,8 +50560,11 @@ function MCPV5ExecutionOrder(tab, plan, schedule) {
   return out;
 }
 
-function MCPV5ApplyOutputGuard(id, candidate, before, original) {
+function MCPV5ApplyOutputGuard(id, candidate, before, original, consumedThought) {
   if (!MCPV5HasVisibleText(candidate)) {
+    // A successful private thought operation may intentionally leave only its
+    // invisible retry marker. Never restore the raw operation as narration.
+    if (consumedThought === true) return MCPV5SafeText(candidate, "\u200B");
     if (/^\s*(?:[({\[]\s*(?:[a-z0-9_]+\s*=|delete\s+)|(?:APPROVE|REJECT)(?:\s+[a-z0-9]+)?\s*$)/i.test(before)) return "[Task completed without narrative.]";
     if (MCPV5HasVisibleText(before)) {
       MCPV5RecordDiagnostic(
@@ -50461,7 +50593,9 @@ function MCPV5CleanupRemovedModulesOnce() {
   }
 }
 
+let MCPV61AutoTaskTruncated = false;
 function MCPV6RunCore(tab, incomingText) {
+  MCPV61AutoTaskTruncated = false;
   const hookStart = Date.now();
   const original = MCPV5SafeText(incomingText, "\u200B");
   MCPV5CleanupRemovedModulesOnce();
@@ -50487,7 +50621,7 @@ function MCPV6RunCore(tab, incomingText) {
   );
   if (plan.effective.auto_cards === true) MCPV5CancelSAECardCompression();
   const firewallId = "information_firewall";
-  const order = MCPV5ExecutionOrder(tab, plan, schedule).filter(id => id !== firewallId && !(tab==="output" && root.blockedTask?.owner===id && Math.abs((info?.actionCount??-1)-root.blockedTask.action)<=1));
+  const order = MCPV5ExecutionOrder(tab, plan, schedule, original).filter(id => id !== firewallId && !(tab==="output" && root.blockedTask?.owner===id && Math.abs((info?.actionCount??-1)-root.blockedTask.action)<=1));
   if (tab === "input" && MCPV5CommandAmbiguous(original, plan)) {
     MCPV5RecordDiagnostic("ambiguous-command",
       "Original module handlers will resolve " + original.slice(0, 60));
@@ -50501,11 +50635,21 @@ function MCPV6RunCore(tab, incomingText) {
   const sharedRecords = [];
   const ran = [];
   const failed = [];
+  // Extract before AR/USC-E and before gameplay observers; leave administrative
+  // model tasks untouched. The TAS handler still receives the final evidence.
+  const tasTransport=tab==="output" && plan.effective.true_auto_stats && !transaction && !["realmheart","living_meters"].includes(schedule.commandOwner) ? MCPV61TASRecords(original) : null;
+  const outputFallback = tasTransport ? tasTransport.text : original;
   const runtimeDeferred = [];
   let stopped = false;
+  let consumedThoughtOnly = false;
+  let privateParserFailure = "";
 
   function execute(id, inputText, filterStory) {
-    const essential = ["true_auto_stats","living_meters","stackable_inventory","realmheart"].includes(id) || (transaction && transaction.owner===id) || schedule.commandHint===id || schedule.commandOwner===id;
+    // Once Context requests a thought, its response parser must finish even
+    // when optional work is deferred. Mixed thought + story keeps its normal
+    // pipeline; this does not turn Inner Self into an exclusive task.
+    const pendingThoughtParser = tab === "output" && MCPV61RequiredOutput(id, plan, original);
+    const essential = pendingThoughtParser || ["true_auto_stats","living_meters","stackable_inventory","realmheart"].includes(id) || (transaction && transaction.owner===id) || schedule.commandHint===id || schedule.commandOwner===id;
     if (!essential && plan.cooperative && settings.workloadGuard && Date.now()-startedAt+MCPV5ExpectedTiming(tab,id)>settings.hookBudgetMs-settings.hookSafetyMarginMs) {
       runtimeDeferred.push(id); return {text:inputText,__mcpOk:false};
     }
@@ -50514,7 +50658,10 @@ function MCPV6RunCore(tab, incomingText) {
     }
 
     const moduleStarted = Date.now();
-    const result = MCPV5RunProfile(id, tab, inputText, plan, filterStory);
+    const result = MCPV5RunProfile(id, tab, inputText, plan, id==="true_auto_stats" && tab==="output" ? (tasTransport?.records||[]) : filterStory);
+    // A successful private parser can intentionally return an invisible result.
+    // Do not let the generic nonempty guard resurrect its consumed record.
+    if(tab==="output" && result?.__mcpOk && pendingThoughtParser && ["living_characters","character_continuity"].includes(id) && !MCPV5HasVisibleText(result.text) && MCPV5HasVisibleText(inputText)) result.__mcpInnerThoughtConsumed=true;
     MCPV5UpdateTiming(tab, id, Date.now() - moduleStarted);
 
     if (plan.cooperative && sharedBase) {
@@ -50531,11 +50678,18 @@ function MCPV6RunCore(tab, incomingText) {
       ran.push(id);
     } else {
       failed.push(id);
+      if (pendingThoughtParser) {
+        // Do not publish a private operation when its required parser failed.
+        // Withhold this response rather than guessing which prose is private.
+        privateParserFailure = MCPV5Name(id);
+        MCPV5RecordDiagnostic("private-response-withheld",privateParserFailure+": output handler failed; no raw task text published.");
+        return {text:"\u200B",__mcpOk:false,__mcpProtocolWithheld:true,__mcpInnerThoughtConsumed:true};
+      }
     }
     return result;
   }
 
-  let current = original;
+  let current = tasTransport ? tasTransport.text : original;
   let firewallRan = false;
   let taskCandidate = null;
   let deliveredTask = false;
@@ -50583,7 +50737,7 @@ function MCPV6RunCore(tab, incomingText) {
       );
       if (
         result &&
-        result.__mcpOk === true &&
+        (result.__mcpOk === true || result.__mcpProtocolWithheld === true) &&
         typeof result.text === "string" &&
         result.text.length
       ) {
@@ -50593,7 +50747,8 @@ function MCPV6RunCore(tab, incomingText) {
             id,
             candidate,
             before,
-            original
+            outputFallback,
+            result.__mcpInnerThoughtConsumed
           );
         } else if (tab === "context") {
           const active = MCPV6DetectContextTask(plan);
@@ -50676,7 +50831,9 @@ function MCPV6RunCore(tab, incomingText) {
           break;
         }
 
-        if (result.stop === true) {
+        if (tab === "output" && result.__mcpInnerThoughtConsumed === true &&
+            !MCPV5HasVisibleText(current)) consumedThoughtOnly = true;
+        if (result.stop === true || consumedThoughtOnly) {
           stopped = true;
           break;
         }
@@ -50798,7 +50955,7 @@ function MCPV6RunCore(tab, incomingText) {
           "living_meters",
           result.text,
           original,
-          original
+          outputFallback
         );
         stopped = result.stop === true;
       }
@@ -50806,16 +50963,19 @@ function MCPV6RunCore(tab, incomingText) {
       const result = execute(transaction.owner, original);
       if (
         result &&
-        result.__mcpOk === true &&
+        (result.__mcpOk === true || result.__mcpProtocolWithheld === true) &&
         typeof result.text === "string"
       ) {
         current = MCPV5ApplyOutputGuard(
           transaction.owner,
           result.text,
           original,
-          original
+          outputFallback,
+          result.__mcpInnerThoughtConsumed
         );
-        stopped = result.stop === true;
+        consumedThoughtOnly = result.__mcpInnerThoughtConsumed === true &&
+          !MCPV5HasVisibleText(current);
+        stopped = result.stop === true || consumedThoughtOnly;
       } else if (
         transaction.owner === "inner_self" &&
         state.InnerSelf &&
@@ -50885,7 +51045,7 @@ function MCPV6RunCore(tab, incomingText) {
               id,
               result.text,
               before,
-              original
+              outputFallback
             );
             if (result.stop === true) {
               stopped = true;
@@ -50914,7 +51074,7 @@ function MCPV6RunCore(tab, incomingText) {
 
       // Protocol consumers are intentionally chained: each removes only its
       // own machine envelope before the next consumer sees the response.
-      let protocolText = original;
+      let protocolText = tasTransport ? tasTransport.text : original;
       for (let i = 0; i < protocol.length; i++) {
         const id = protocol[i];
         const before = protocolText;
@@ -50922,23 +51082,26 @@ function MCPV6RunCore(tab, incomingText) {
           id === "character_continuity" ? filterContinuityStory : undefined);
         if (
           result &&
-          result.__mcpOk === true &&
+          (result.__mcpOk === true || result.__mcpProtocolWithheld === true) &&
           typeof result.text === "string"
         ) {
           protocolText = MCPV5ApplyOutputGuard(
             id,
             filteredStory !== null && result.text === before ? filteredStory : result.text,
             before,
-            original
+            outputFallback,
+            result.__mcpInnerThoughtConsumed
           );
-          if (result.stop === true) {
+          consumedThoughtOnly = result.__mcpInnerThoughtConsumed === true &&
+            !MCPV5HasVisibleText(protocolText);
+          if (result.stop === true || consumedThoughtOnly) {
             stopped = true;
             break;
           }
         }
       }
 
-      current = filteredStory === null
+      current = privateParserFailure ? "\u200B" : filteredStory === null
         ? cleanVisibleStory(protocolText)
         : protocolText;
       const visibleStory = current;
@@ -50985,7 +51148,7 @@ function MCPV6RunCore(tab, incomingText) {
             "slow_burn",
             before,
             before,
-            original
+            outputFallback
           );
           if (result.stop === true) stopped = true;
         }
@@ -51015,7 +51178,7 @@ function MCPV6RunCore(tab, incomingText) {
             outcomeRollId,
             result.text,
             before,
-            original
+            outputFallback
           );
           if (result.stop === true) stopped = true;
         }
@@ -51041,6 +51204,11 @@ function MCPV6RunCore(tab, incomingText) {
     MCPV5TrackSharedMemoryOwnership(sharedBase, sharedRecords);
   }
 
+  if(privateParserFailure) {
+    current="\u200B"; consumedThoughtOnly=true;
+    state.message=privateParserFailure+" could not safely process its private response. The response was withheld; retry with a new generation.";
+  }
+
   if(tab==="input")schedule.inputProcessed=ran.slice(0,17);
   MCPV5MarkScheduleStage(schedule, tab);
 
@@ -51050,7 +51218,7 @@ function MCPV6RunCore(tab, incomingText) {
   const skipped = MCPV5UniqueStrings(
     (schedule.skipped || [])
       .concat(transactionDeferred,runtimeDeferred)
-      .filter(id => !transaction || id !== transaction.owner)
+      .filter(id => (!transaction || id !== transaction.owner) && !ran.includes(id))
   );
 
   if (tab === "context") {
@@ -51065,7 +51233,7 @@ function MCPV6RunCore(tab, incomingText) {
       else if(packet && String(current).length+packet.length+2<=(Number(info?.maxChars)||Infinity)) {current += "\n\n"+packet;state.vars.mmsGateDelivered=state.vars.mmsGateId;}
       else if(state.vars.mmsGateId) MCPV6CancelGate("Inventory request canceled: insufficient context space.");
     }
-    if (transaction && (!taskCandidate || !deliveredTask || current === original || !ran.includes(transaction.owner))) {
+    if (transaction && (MCPV61AutoTaskTruncated || !taskCandidate || !deliveredTask || current === original || !ran.includes(transaction.owner))) {
       root.blockedTask={owner:transaction.owner,action:info?.actionCount??-1};
       MCPV6CancelTask(transaction.owner, "Task context not delivered intact");
       transaction=null;
@@ -51102,9 +51270,9 @@ function MCPV6RunCore(tab, incomingText) {
     commandHint: schedule.commandHint || ""
   };
 
-  const finalText = tab === "output" && !MCPV5HasVisibleText(current)
-    ? MCPV5ApplyOutputGuard("host",current,original,original)
-    : MCPV5SafeText(current, original);
+  const finalText = tab === "output" && !MCPV5HasVisibleText(current) && !consumedThoughtOnly
+    ? (tasTransport && !MCPV5HasVisibleText(tasTransport.text) ? "\u200B" : MCPV5ApplyOutputGuard("host",current,outputFallback,outputFallback))
+    : MCPV5SafeText(current, outputFallback);
 
   MCPV5TrackActionHealth(
     tab, plan, schedule, ran, failed, skipped,
@@ -51166,7 +51334,7 @@ function MCPV6CleanupDisabled(previous,next) {
 function MCPV6CardPrompt(prompt) {
   const mode=MCPV5Root().settings.cardMode;
   if(mode==="Grounded") return String(prompt).replace(/^- Create new information based on the context and story direction\s*$/gm,"- Record only facts explicitly established in the story.")+"\nDo not invent new facts; uncertain details must be omitted.";
-  if(mode==="Balanced") return String(prompt)+"\nPreserve established facts. Only infer details strongly supported by the story; do not invent major history.";
+  if(mode==="Balanced") return String(prompt).replace(/^- Create new information based on the context and story direction\s*$/gm,"- Preserve established facts; infer only strongly supported details and do not invent major history.");
   return prompt;
 }
 function MCPV6EventKey(tab,original) {
@@ -51176,7 +51344,7 @@ function MCPV6EventKey(tab,original) {
 function MCPV6ControlCommand(raw,root) {
   const clean=String(raw).replace(/^\s*>?\s*(?:you\s+say,?\s*["“]?)?/i,"").trim().replace(/["”]$/,""),m=/^\/mms\s+(\S+)(?:\s+(.*))?$/i.exec(clean);if(!m)return null;
   const cmd=m[1].toLowerCase(),arg=String(m[2]||"").trim();
-  if(cmd==="help")return "MMS 5.6.0: /mms status | errors | conflicts | performance | cancel | recover | pause | resume | profile Roleplay/RPG/Lightweight/All On/All Off | cast NAME | uncast NAME | advance arc"+(root.settings.inventoryMode==="Mapped"?" | map-item SIS item | RealmHeart item | unmap-item SIS item | RealmHeart item":"");
+  if(cmd==="help")return "MMS 5.6.1: /mms status | errors | conflicts | performance | cancel | recover | pause | resume | profile Roleplay/RPG/Lightweight/All On/All Off | cast NAME | uncast NAME | advance arc"+(root.settings.inventoryMode==="Mapped"?" | map-item SIS item | RealmHeart item | unmap-item SIS item | RealmHeart item":"");
   if(cmd==="status")return (root.planSummary||[]).join("\n")+"\n"+JSON.stringify(root.lastRun||{}).slice(0,700);
   if(cmd==="errors")return (root.diagnostics||[]).slice(-10).map(d=>d.kind+": "+d.data).join("\n")||"No recorded diagnostics.";
   if(cmd==="conflicts")return (root.conflictStatus||[]).join("\n");
@@ -51223,7 +51391,9 @@ function MCPV6FitAtomic(candidate,base,cap) {
   if(cut>max)return null;
   const shortened=candidate.replace(story,story.slice(cut).trimStart());return shortened.length<=budget?shortened:null;
 }
-function MCPV6PacingEvidence(text){return String(text||"").split(/(?<=[.!?])\s+|\n/).filter(s=>!/(?:\b(?:remembered|recalled|years ago|used to|once|had been|in the past|would|might|could|never|not|no longer)\b)/i.test(s)).join(" ");}
+// Preserve V5.4.6 keyword evidence rather than discarding a whole sentence
+// merely because it contains negation or a historical reference.
+function MCPV6PacingEvidence(text){return String(text||"");}
 function MCPV6ArcCompleted(beat,text){
   if(!/\b(?:completed|finished|resolved|discovered|defeated|found|secured|succeeded|uncovered|rescued|recovered|arrived|obtained|returned)\b/i.test(text))return false;
   const stop=new Set(["the","and","with","from","that","into","their","must","will","then","about","this","they","your","have","when"]);
@@ -51268,18 +51438,24 @@ function MCPV6CaptureRetry(root){
   const host=MCPV5CloneStateValue({schedule:root.actionSchedule,ledger:root.inventoryLedger,mechanicalRoll:root.mechanicalRoll,sceDeliveredEvent:root.sceDeliveredEvent,thoughtSpotlight:root.thoughtSpotlight},45000);
   return host.ok?{snap,host:host.value}:null;
 }
+function MCPV61RetryFilterHash(snapshot) {
+  if(!snapshot)return "";
+  return MCPV5HashString(JSON.stringify({data:snapshot.data,cards:snapshot.cards.map(c=>c.keys==="[CONFIG] Banned words"?{...c,entry:""}:c)}));
+}
 function MCPV6CommitRetry(root,key,raw,before){
   const after=MCPV6RetrySnapshot();if(!after||MCPV6RetryDeckSignature(after.cards)!==MCPV6RetryDeckSignature(before.snap.cards)){root.retryCheckpoint=null;return;}
-  root.retryCheckpoint={key,rawHash:MCPV5HashString(raw),postHash:MCPV5HashString(JSON.stringify(after)),before};
+  root.retryCheckpoint={key,rawHash:MCPV5HashString(raw),postHash:MCPV5HashString(JSON.stringify(after)),postFilterHash:MCPV61RetryFilterHash(after),before};
 }
-function MCPV6RestoreRetry(root,key,raw){
-  const cp=root.retryCheckpoint;if(!cp||cp.key!==key||cp.rawHash===MCPV5HashString(raw))return false;
-  const now=MCPV6RetrySnapshot();if(!now||MCPV5HashString(JSON.stringify(now))!==cp.postHash||MCPV6RetryDeckSignature(now.cards)!==MCPV6RetryDeckSignature(cp.before.snap.cards)){MCPV5RecordDiagnostic("retry-reconcile-skipped","State or Story Cards changed since previous response.");root.retryCheckpoint=null;return false;}
+function MCPV6RestoreRetry(root,key,raw,filterEdit=false){
+  const cp=root.retryCheckpoint;if(!cp||cp.key!==key||(!filterEdit&&cp.rawHash===MCPV5HashString(raw))||(filterEdit&&cp.rawHash!==MCPV5HashString(raw)))return false;
+  const now=MCPV6RetrySnapshot();
+  const matches=now&&(filterEdit?cp.postFilterHash&&MCPV61RetryFilterHash(now)===cp.postFilterHash:MCPV5HashString(JSON.stringify(now))===cp.postHash);
+  if(!matches||MCPV6RetryDeckSignature(now.cards)!==MCPV6RetryDeckSignature(cp.before.snap.cards)){MCPV5RecordDiagnostic("retry-reconcile-skipped","State or Story Cards changed since previous response.");if(!filterEdit)root.retryCheckpoint=null;return false;}
   const before=cp.before.snap;const physical=MCPV5_NATIVE_STORY_CARDS.filter(c=>c&&c.keys!==MCPV5_CARD_KEYS);
   // Only restore in-place when the exact deck identities and post-state still match.
   for(const k of Object.keys(state))if(k!=="mcpCompatibilityHost"&&k!=="mcpExactCollection"&&!Object.prototype.hasOwnProperty.call(before.data,k))delete state[k];
   for(const k of Object.keys(before.data))state[k]=before.data[k];
-  for(let i=0;i<physical.length;i++){const c=physical[i],v=before.cards[i];for(const k of Object.keys(c))if(!Object.prototype.hasOwnProperty.call(v,k))delete c[k];Object.assign(c,v);}
+  for(let i=0;i<physical.length;i++){const c=physical[i],v=before.cards[i];const newEntry=filterEdit&&c.keys==="[CONFIG] Banned words"?c.entry:undefined;for(const k of Object.keys(c))if(!Object.prototype.hasOwnProperty.call(v,k))delete c[k];Object.assign(c,v);if(newEntry!==undefined)c.entry=newEntry;}
   const h=cp.before.host;root.actionSchedule=h.schedule;root.inventoryLedger=h.ledger;root.mechanicalRoll=h.mechanicalRoll;root.sceDeliveredEvent=h.sceDeliveredEvent;root.thoughtSpotlight=h.thoughtSpotlight;
   if(root.eventJournal?.length)root.eventJournal.pop();root.retryCheckpoint=null;MCPV5RecordDiagnostic("retry-reconciled","Restored unchanged pre-response state for a replacement output.");return true;
 }
@@ -51291,20 +51467,42 @@ function MCPV5Run(tab,incomingText) {
   const plan=MCPV5SyncControls();root=MCPV5Root();
   const key=MCPV6EventKey(tab,original)+":"+MCPV5PlanSignature(plan,root.settings);
   const cached=root.replay?.[tab];
-  if(cached?.key===key && typeof cached.text==="string") return cached.stop?{text:cached.text,stop:true}:{text:cached.text};
+  const filterSignature=plan.effective.usc_e ? MCPV5HashString(String(MCPV5_NATIVE_STORY_CARDS.find(c=>c?.keys==="[CONFIG] Banned words")?.entry||"")) : "";
+  if(cached?.key===key && typeof cached.text==="string") {
+    let replayReconciled=false;
+    if(tab==="output" && plan.effective.usc_e && !cached.administrative && cached.filterSignature!==filterSignature){
+      if(plan.selected.every(id=>id==="ar"||id==="usc_e")){
+        // A pure presentation setup has no gameplay effects to duplicate.
+        let visible=original;
+        for(const id of ["ar","usc_e"])if(plan.effective[id]){const r=MCPV5RunProfile(id,"output",visible,plan);if(r?.__mcpOk)visible=MCPV5ApplyOutputGuard(id,r.text,visible,visible);}
+        cached.text=visible;cached.filterSignature=filterSignature;
+      } else {
+        // Only re-run the pipeline when we can verify and undo the previous
+        // effects without overwriting the new rule or unrelated player edits.
+        replayReconciled=MCPV6RestoreRetry(root,MCPV6RetryKey(plan,root.settings),original,true);
+        if(!replayReconciled&&cached.pendingFilterSignature!==filterSignature){
+          state.message="Updated USC-E rules will apply to the next new response; the previous response's gameplay effects cannot safely be reconciled.";
+          cached.pendingFilterSignature=filterSignature;
+          MCPV5RecordDiagnostic("replay-cleanup-deferred","Retained committed visible evidence; no safe checkpoint for the configuration edit.");
+        }
+      }
+    }
+    if(!replayReconciled)return cached.stop?{text:cached.text,stop:true}:{text:cached.text};
+  }
   if(tab==="input") {
     root.controlTurn=null;root.blockedTask=null;root.retryCheckpoint=null;
     if(state.vars?.awaitingGate && !state.vars.mmsGateId){MCPV6CancelGate("Canceled legacy unbound inventory request; please reissue it.");}
     if(state.vars?.awaitingGate && state.vars.mmsGateId && /^\s*(?:>\s*you\s*)?\//i.test(original)) MCPV6CancelGate("Previous inventory request canceled before new command.");
     const reply=MCPV6ControlCommand(original,root);
     if(reply!==null){state.message=reply;root.controlTurn={action:info?.actionCount??-1,reply};root.replay ||= {};root.replay.input={key,text:original,stop:false};return {text:original};}
-    MCPV6Registry(root,original.slice(0,12000));
+    if(plan.selected.length) MCPV6Registry(root,original.slice(0,12000));
     if(!MCPV6MechanicalOutcome(root,plan,original))root.mechanicalRoll=null;
   }
   if(tab!=="input"&&root.controlTurn && Math.abs((info?.actionCount??-1)-root.controlTurn.action)<=1) {
     if(tab==="context")return {text:original,stop:true};
     const reply=root.controlTurn.reply;root.controlTurn=null;return {text:reply};
   }
+  if(!plan.selected.length)return {text:original};
   const retryKey=tab==="output"?MCPV6RetryKey(plan,root.settings):"";
   let retryBefore=null;
   if(tab==="output" && plan.selected.length && !root.transaction && !root.actionSchedule?.controlOutput){
@@ -51329,7 +51527,7 @@ function MCPV5Run(tab,incomingText) {
     if(retryBefore && !run.transaction && (!run.commandOwner || run.commandOwner==="stackable_inventory"))MCPV6CommitRetry(root,retryKey,original,retryBefore);
     else root.retryCheckpoint=null;
   }
-  root.replay ||= {}; if(result.text.length<=50000)root.replay[tab]={key,text:result.text,stop:tab==="context"&&result.stop===true};
+  root.replay ||= {}; if(result.text.length<=50000)root.replay[tab]={key,text:result.text,stop:tab==="context"&&result.stop===true,filterSignature,administrative:!!(root.lastRun?.transaction||root.lastRun?.commandOwner)};
   if(root.lastRun)root.lastRun.totalMs=Date.now()-started;
   if(tab!=="context")delete result.stop;
   return result;
@@ -51339,5 +51537,5 @@ function MCPV5Run(tab,incomingText) {
 try {
   MCPV5SyncControls();
 } catch (error) {
-  log("MCP V5.6.0 initialization error:", error);
+  log("MCP V5.6.1 initialization error:", error);
 }
