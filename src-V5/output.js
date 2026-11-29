@@ -1,4 +1,4 @@
-// MASTER SCRIPT V5.6.0 — Output
+// MASTER SCRIPT V5.6.1 — Output
 const modifier = (text) => {
   const original = (
     typeof text === "string" && text.length
@@ -25,7 +25,7 @@ const modifier = (text) => {
     }
     return { text: withLeadingSpace(original) };
   } catch (error) {
-    log("MCP V5.6.0 output error:", error);
+    log("MCP V5.6.1 output error:", error);
     return { text: withLeadingSpace(original) };
   }
 }
