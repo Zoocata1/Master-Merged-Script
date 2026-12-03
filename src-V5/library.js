@@ -1,13 +1,13 @@
 /* ============================================================
-   MASTER SCRIPT V5.6.1 — QOL Update
+   MASTER SCRIPT V5.6.2 — Compatibility revision 1
    - Please Enjoy
    - Zoocata
    ============================================================ */
 
 const MCPV5_VERSION = 5;
 const MCPV5_SCHEMA_VERSION = 4;
-const MCPV5_BUILD_VERSION = "5.6.1";
-const MCPV5_PATCH = "5.6.1-regression-hotfix";
+const MCPV5_BUILD_VERSION = "5.6.2";
+const MCPV5_PATCH = "5.6.2-compat.1";
 const MCPV5_CARD_KEYS = "__MCP_EXACT_SCRIPT_COLLECTION__";
 const MCPV5_CARD_TITLE = "⚙️ Master Script Control Panel";
 const MCPV5_CARD_TYPE = "_MCP_V5_";
@@ -564,6 +564,20 @@ function MCPV5NormalizeModuleState(moduleId, snapshot) {
   return true;
 }
 
+function MCPV62CopyInnerThoughtReceipt(value) {
+  if (!value || value.version !== 1 || typeof value.owner !== "string" ||
+      !value.owner.trim() || value.owner.length > 160 ||
+      !Number.isSafeInteger(value.action) || typeof value.key !== "string" ||
+      !/^[a-f0-9]{1,8}$/.test(value.key)) return null;
+  const copy = {version:1, owner:value.owner, action:value.action, key:value.key};
+  if (typeof value.visibleHash === "string" && /^[a-f0-9]{1,8}$/.test(value.visibleHash) &&
+      Number.isSafeInteger(value.visibleLength) && value.visibleLength >= 0) {
+    copy.visibleHash=value.visibleHash;
+    copy.visibleLength=value.visibleLength;
+  }
+  return copy;
+}
+
 function MCPV5NormalizeHostState() {
   if (
     !state.mcpCompatibilityHost ||
@@ -602,6 +616,9 @@ function MCPV5NormalizeHostState() {
       timings: { input: {}, context: {}, output: {} },
       actionSchedule: null,
       transaction: null,
+      // Keep the tiny privacy receipt even when oversized transient host
+      // bookkeeping has to be reset. It contains no private thought text.
+      innerThoughtReceipt: MCPV62CopyInnerThoughtReceipt(old?.innerThoughtReceipt),
       inventoryLedger: {
         version: 2,
         pending: [],
@@ -715,6 +732,14 @@ let MCPV5_VALIDATED_ROOT = null;
 function MCPV5Root() {
   if (state.mcpCompatibilityHost?.schemaVersion > MCPV5_SCHEMA_VERSION) throw new Error("Unsupported future MMS save schema; install a compatible build.");
   if (state.mcpCompatibilityHost && state.mcpCompatibilityHost === MCPV5_VALIDATED_ROOT) return MCPV5_VALIDATED_ROOT;
+  // Earlier builds saved the derived SCE token index. Its Map cannot survive
+  // JSON persistence, so each new context already had to rebuild it.
+  const sce = state.mcpStoryCardExtension;
+  if (sce && typeof sce === "object") {
+    delete sce.__sceCardBags;
+    delete sce.__sceIdfMap;
+    delete sce.__sceRecallSignature;
+  }
   if (
     !state.mcpCompatibilityHost ||
     typeof state.mcpCompatibilityHost !== "object" ||
@@ -892,13 +917,16 @@ function MCPV5DefaultSettings() {
 }
 
 function MCPV5DefaultEntry() {
+  const root = MCPV5Root();
   const enabled = {};
   for (let i = 0; i < MCPV5_PROFILE_ORDER.length; i++) {
-    enabled[MCPV5_PROFILE_ORDER[i]] = false;
+    const id = MCPV5_PROFILE_ORDER[i];
+    enabled[id] = root.enabled[id] === true;
   }
+  // Rebuilding a missing panel must not disable modules in an existing save.
   return MCPV5CanonicalEntry(
     enabled,
-    MCPV5DefaultSettings(),
+    { ...MCPV5DefaultSettings(), ...root.settings },
     null,
     "No scripts enabled."
   );
@@ -1202,7 +1230,7 @@ function MCPV5CanonicalEntry(enabled, settings, plan, status) {
     ["GAMEPLAY", ["living_meters","true_auto_stats","stackable_inventory","realmheart"]],
     ["OUTPUT", ["ar","usc_e","dice_roll","coin_flip"]]
   ];
-  const lines = ["╭── ◈ MASTER SCRIPT ◈ ──╮", "  V5.6.1  •  " + count + "/17 enabled", "╰────────────────────────╯", "Enable All: false", "Disable All: false", "Preset: Custom"];
+  const lines = ["╭── ◈ MASTER SCRIPT ◈ ──╮", "  V5.6.2  •  " + count + "/17 enabled", "╰────────────────────────╯", "Enable All: false", "Disable All: false", "Preset: Custom"];
   for (const [name, ids] of groups) lines.push("", "◆ " + name, ...ids.map(id => MCPV5Name(id) + ": " + (enabled[id] === true)));
   lines.push("", "◆ PERFORMANCE", "Workload Guard: " + settings.workloadGuard, "Hook Budget Milliseconds: " + settings.hookBudgetMs,
     "Hook Safety Margin Milliseconds: " + settings.hookSafetyMarginMs, "Diagnostics: " + settings.diagnostics,
@@ -1292,7 +1320,7 @@ function MCPV5SyncControls() {
   root.enabled = enabled;
   root.settings = settings;
   MCPV6CleanupDisabled(previousEnabled, enabled);
-  const notes = ["MASTER SCRIPT V5.6.1", "Set Preset to Roleplay, RPG, Lightweight, All On or All Off; resets to Custom.", "Use /mms help for commands.", "", "LAST HOOK", JSON.stringify(root.lastRun || {}), "", "HEALTH", ...Object.entries(root.scheduler.heartbeat || {}).map(([id,b]) => MCPV5Name(id)+": runs "+b.runs+", deferred "+b.deferrals+", failures "+b.failures), "", "RECENT DIAGNOSTICS", ...(root.diagnostics || []).slice(-8).map(d=>d.kind+": "+d.data)].join("\n").slice(0,9000);
+  const notes = ["MASTER SCRIPT V5.6.2", "Build: " + MCPV5_PATCH, "Set Preset to Roleplay, RPG, Lightweight, All On or All Off; resets to Custom.", "Use /mms help for commands.", "", "LAST HOOK", JSON.stringify(root.lastRun || {}), "", "HEALTH", ...Object.entries(root.scheduler.heartbeat || {}).map(([id,b]) => MCPV5Name(id)+": runs "+b.runs+", deferred "+b.deferrals+", failures "+b.failures), "", "RECENT DIAGNOSTICS", ...(root.diagnostics || []).slice(-8).map(d=>d.kind+": "+d.data)].join("\n").slice(0,9000);
   if (card.description !== notes) card.description = notes;
   root.status = status;
   root.planSummary = MCPV5PlanSummary(plan).slice(0, 16);
@@ -1343,58 +1371,37 @@ function MCPV5InventoryPhysicalKey(moduleId, visible) {
   return visible ? ("Inventory," + marker) : marker;
 }
 
+function MCPV5LegacyInventoryOwner(card) {
+  if (!MCPV5IsPlainInventoryKey(card?.keys)) return "";
+  const type = String(card.type || "").toLowerCase();
+  if (type === "realmheart") return "realmheart";
+  if (type === "list" &&
+      /^## Wallet\s*$/m.test(String(card.entry || "")) &&
+      /^## Inventory\s*$/m.test(String(card.entry || ""))) {
+    return "stackable_inventory";
+  }
+  return "";
+}
+
+function MCPV5UnownedInventoryCard(card) {
+  return MCPV5IsPlainInventoryKey(card?.keys) && !MCPV5LegacyInventoryOwner(card);
+}
+
 function MCPV5PrepareInventoryCards(plan) {
   if (!plan || !Array.isArray(storyCards)) return;
 
-  const selectedOwners = MCPV5_INVENTORY_CARD_MODULES.filter(
-    id => plan.effective[id] === true
-  );
+  const owners = MCPV5_INVENTORY_CARD_MODULES.filter(id => plan.effective[id]);
+  if (!owners.length || (!plan.inventoryCardCooperative && owners.length !== 1)) return;
 
-  if (!plan.inventoryCardCooperative) {
-    if (selectedOwners.length === 1) {
-      const owner = selectedOwners[0];
-      for(const c of storyCards){if(!c||!MCPV5IsPlainInventoryKey(c.keys))continue;const type=String(c.type||"").toLowerCase();const inferred=type==="realmheart"?"realmheart":type==="list"&&String(c.entry||"").includes("## Wallet")&&String(c.entry||"").includes("## Inventory")?"stackable_inventory":"";if(inferred&&inferred!==owner)c.keys=MCPV5InventoryPhysicalKey(inferred,false);}
-      const marked = storyCards.find(card => (
-        card &&
-        typeof card === "object" &&
-        MCPV5InventoryOwner(card.keys) === owner
-      ));
-      const plain = storyCards.find(card => (
-        card &&
-        typeof card === "object" &&
-        MCPV5IsPlainInventoryKey(card.keys)
-      ));
-      const target = plain || marked;
-      if (target && marked === target) {
-        try { target.keys = "Inventory"; } catch {}
-      }
-    }
-    return;
-  }
-
-  const authority = plan.inventoryCardAuthority || selectedOwners[0] || "";
-  const plain = storyCards.find(card => (
-    card &&
-    typeof card === "object" &&
-    MCPV5IsPlainInventoryKey(card.keys)
-  ));
-
-  if (plain && authority) {
-    try {
-      plain.keys = MCPV5InventoryPhysicalKey(authority, true);
-    } catch {}
-  }
-
-  for (let i = 0; i < storyCards.length; i++) {
-    const card = storyCards[i];
-    if (!card || typeof card !== "object") continue;
-    const owner = MCPV5InventoryOwner(card.keys);
+  const authority = plan.inventoryCardAuthority || owners[0];
+  const keepMarker = plan.inventoryCardCooperative || storyCards.some(MCPV5UnownedInventoryCard);
+  for (const card of storyCards) {
+    const owner = MCPV5InventoryOwner(card?.keys) || MCPV5LegacyInventoryOwner(card);
     if (!owner) continue;
-    const shouldBeVisible = owner === authority;
-    const wanted = MCPV5InventoryPhysicalKey(owner, shouldBeVisible);
-    if (card.keys !== wanted) {
-      try { card.keys = wanted; } catch {}
-    }
+    // Keep each inventory with its original module when another one is enabled.
+    const visible = owner === authority;
+    const keys = visible && !keepMarker ? "Inventory" : MCPV5InventoryPhysicalKey(owner, visible);
+    if (card.keys !== keys) card.keys = keys;
   }
 }
 
@@ -1439,14 +1446,13 @@ function MCPV5HideFromStoryCardExtension(card) {
   // Host/control/private machine cards are never lore-recall candidates.
   if (keys === MCPV5_CARD_KEYS || title === MCPV5_CARD_TITLE) return true;
   if (keys === "%RM%" || title === "⚙️ Living Meters") return true;
-  if (keys === "[CONFIG] Banned words") return true;
+  if (MCPV5IsUscConfig(card)) return true;
   if (lowerTitle === "gambling hall" && String(card.type || "").toLowerCase() === "realmheart") return true;
   if (
     typeof card.entry === "string" &&
     card.entry.includes("Evolution Stages") &&
     /Character Name\s*:/i.test(card.entry)
   ) return true;
-  if (typeof card.entry === "string" && card.entry.includes("# Put phrases in this story card to remove them.")) return true;
   if (keys.startsWith("__CC_STABLE_CARD__:")) return true;
   if (lowerKeys.startsWith("lc-thoughts:")) return true;
   if (lowerKeys.startsWith("chaos-v2:")) return true;
@@ -1528,7 +1534,8 @@ function MCPV5CreateCardSandbox(moduleId) {
   }
 
   function translateKeys(keys) {
-    if (!MCPV5IsPlainInventoryKey(keys) || !isCooperative()) {
+    if (!MCPV5IsPlainInventoryKey(keys)) return keys;
+    if (!isCooperative() && !(moduleIsInventoryOwner() && actualCards.some(MCPV5UnownedInventoryCard))) {
       return keys;
     }
     const owner = visibleInventoryOwner();
@@ -1547,6 +1554,11 @@ function MCPV5CreateCardSandbox(moduleId) {
     if ((moduleId === "auto_cards" || moduleId === "inner_self") &&
         MCPV5SAECard(card)) return false;
     const owner = MCPV5InventoryOwner(card.keys);
+    // RealmHeart looks up Inventory by title and SIS by key. Neither should
+    // adopt a player-authored card that happens to use the same title or key.
+    if (moduleIsInventoryOwner() && !owner &&
+        (MCPV5IsPlainInventoryKey(card.keys) || card.title === "Inventory") &&
+        MCPV5LegacyInventoryOwner(card) !== moduleId) return false;
     if (!isCooperative()) return !owner || (moduleIsInventoryOwner()?owner===moduleId:owner===visibleInventoryOwner());
     if (!owner) {
       return !MCPV5IsPlainInventoryKey(card.keys);
@@ -1568,16 +1580,18 @@ function MCPV5CreateCardSandbox(moduleId) {
     // editing that same reference. Preserve that identity inside its module
     // transaction; makeCloneSafe() detaches non-cloneable data before commit.
     const proxiedRaw = rawByProxy.get(value);
-    if (moduleId === "story_card_extension" && !proxiedRaw) {
+    // Modules move existing cards and continue editing through the original
+    // proxy. Reinsert its physical object so those edits reach the deck.
+    if (proxiedRaw) return proxiedRaw;
+    if (moduleId === "story_card_extension") {
       if (Object.prototype.hasOwnProperty.call(value, "keys")) {
         value.keys = translateKeys(value.keys);
       }
       return value;
     }
 
-    // Never place one of this sandbox's Proxy wrappers into the physical
-    // Story Card array. Detach all other inserted objects into ordinary data.
-    const raw = proxiedRaw || value;
+    // Detach other inserted objects into ordinary data.
+    const raw = value;
     const clone = MCPV5CloneStateValue(raw, 350000);
     value = clone.ok ? clone.value : {
       keys: MCPV5SafeText(raw.keys, " "),
@@ -1597,42 +1611,44 @@ function MCPV5CreateCardSandbox(moduleId) {
     return value;
   }
 
+  // A filtered view applies the same field and rollback rules to every card.
+  const cardHandler = {
+    get(target, property) {
+      if (property === "keys") return logicalKeys(target);
+      if (target[property] && typeof target[property] === "object") recordObject(target);
+      return target[property];
+    },
+    set(target, property, value) {
+      if (["keys", "title", "entry", "type"].includes(property)) visibleCache = null;
+      recordObject(target);
+      target[property] = property === "keys"
+        ? translateKeys(value)
+        : value;
+      return true;
+    },
+    deleteProperty(target, property) {
+      visibleCache = null;
+      recordObject(target);
+      try { delete target[property]; } catch {}
+      return true;
+    },
+    defineProperty(target, property, descriptor) {
+      visibleCache = null;
+      recordObject(target);
+      const next = Object.assign({}, descriptor);
+      if (property === "keys" && "value" in next) {
+        next.value = translateKeys(next.value);
+      }
+      try { Object.defineProperty(target, property, next); } catch {}
+      return true;
+    }
+  };
+
   function cardProxy(card) {
     if (!card || typeof card !== "object") return card;
     if (proxyCache.has(card)) return proxyCache.get(card);
 
-    const proxy = new Proxy(card, {
-      get(target, property) {
-        if (property === "keys") return logicalKeys(target);
-        if (target[property] && typeof target[property] === "object") recordObject(target);
-        return target[property];
-      },
-      set(target, property, value) {
-        if (["keys", "title", "entry", "type"].includes(property)) visibleCache = null;
-        recordObject(target);
-        target[property] = property === "keys"
-          ? translateKeys(value)
-          : value;
-        return true;
-      },
-      deleteProperty(target, property) {
-        visibleCache = null;
-        recordObject(target);
-        try { delete target[property]; } catch {}
-        return true;
-      },
-      defineProperty(target, property, descriptor) {
-        visibleCache = null;
-        recordObject(target);
-        const next = Object.assign({}, descriptor);
-        if (property === "keys" && "value" in next) {
-          next.value = translateKeys(next.value);
-        }
-        try { Object.defineProperty(target, property, next); } catch {}
-        return true;
-      }
-    });
-
+    const proxy = new Proxy(card, cardHandler);
     proxyCache.set(card, proxy);
     rawByProxy.set(proxy, card);
     return proxy;
@@ -1895,14 +1911,26 @@ function MCPV5CreateCardSandbox(moduleId) {
     return index < 0 ? false : index;
   }
 
+  function callNativeCardHelper(helper, args) {
+    // Some hosts resolve storyCards through the global binding when the helper
+    // executes. Give them the same physical deck used to translate the index.
+    const saved = globalThis.storyCards;
+    try {
+      globalThis.storyCards = actualCards;
+      return helper.apply(null, args);
+    } finally {
+      globalThis.storyCards = saved;
+    }
+  }
+
   function add(keys, entry, type) {
     if (typeof MCPV5_NATIVE_ADD_STORY_CARD !== "function") return false;
     recordArray();
     const physicalKeys = translateKeys(keys);
     const extra = Array.prototype.slice.call(arguments, 3);
     const priorCards = new Set(actualCards);
-    const result = MCPV5_NATIVE_ADD_STORY_CARD.apply(
-      null,
+    const result = callNativeCardHelper(
+      MCPV5_NATIVE_ADD_STORY_CARD,
       [physicalKeys, MCPV5SafeText(entry, " "), type].concat(extra)
     );
     if (result === false) return false;
@@ -2003,8 +2031,8 @@ function MCPV5CreateCardSandbox(moduleId) {
     recordArray();
     recordObject(target);
     const extra = Array.prototype.slice.call(arguments, 4);
-    return MCPV5_NATIVE_UPDATE_STORY_CARD.apply(
-      null,
+    return callNativeCardHelper(
+      MCPV5_NATIVE_UPDATE_STORY_CARD,
       [
         actualIndex,
         translateKeys(keys),
@@ -2034,7 +2062,7 @@ function MCPV5CreateCardSandbox(moduleId) {
     }
 
     recordArray();
-    return MCPV5_NATIVE_REMOVE_STORY_CARD(actualIndex);
+    return callNativeCardHelper(MCPV5_NATIVE_REMOVE_STORY_CARD, [actualIndex]);
   }
 
   function makeCloneSafe() {
@@ -2136,7 +2164,10 @@ function MCPV5CreateCardSandbox(moduleId) {
     refresh() { return visibleState().cards; }
   };
 
-  MCPV5_CARD_SANDBOXES[moduleId] = api;
+  // Only the two inventory factories reuse their journal after the module ends.
+  if (MCPV5_INVENTORY_CARD_MODULES.includes(moduleId)) {
+    MCPV5_CARD_SANDBOXES[moduleId] = api;
+  }
   return api;
 }
 
@@ -2517,12 +2548,12 @@ function MCPV5CommitSharedState(base, records, plan) {
       }
 
       if (field === "authorsNote" && records[i].id === "slow_burn") {
-        // Only adopt the known Slow Burn markers, never the full replacement.
-        const markers = state.mcpSlowBurn?.markers || [];
-        const names = Object.values(state.mcpSlowBurn?.npcs || {}).map(v => v.name).filter(Boolean);
-        let clean=baseValue;
-        for(const name of names) clean=clean.replace(new RegExp("\\["+MCPV5EscapeRegExp(name)+"'s State:[^\\]\\r\\n]*\\]","g"),"");
-        const next = [clean.trim(),...markers].filter(Boolean).join("\n\n");
+        // Replace only exact strings owned by Slow Burn. Stage text may itself
+        // contain brackets, and similarly named player notes are not ours.
+        const store = state.mcpSlowBurn || {};
+        const previous = Array.isArray(store.previousMarkers) ? store.previousMarkers : [];
+        const clean = MCPV62StripSlowBurnMarkers(baseValue, previous);
+        const next = [clean, store.marker].filter(Boolean).join("\n\n");
         replacements.push({id:records[i].id,text:next,mode:"replace",score:10000});
         continue;
       }
@@ -2788,7 +2819,7 @@ function MCPV5RecordDiagnostic(kind, data) {
   root.diagnostics.push(row);
   root.diagnostics = root.diagnostics.slice(-30);
   if (root.settings && root.settings.diagnostics) {
-    log("MCP V5.6.1", row.kind, row.data);
+    log("MCP V5.6.2", row.kind, row.data);
   }
 }
 
@@ -3856,153 +3887,195 @@ function MCPV5SelectOutputProposal(baseText, proposals, plan, commandOwner) {
   return MCPV5HasVisibleText(selected) ? selected : base;
 }
 
+// A private task may be recognizable even when its syntax is too damaged to
+// apply. This classifier never scans arbitrary narrative and never stores data.
+// It is also used by the host when a same-generation retry cannot be rolled back.
+function MCPV62LooksLikeInnerOperation(source) {
+  if (typeof source !== "string") return false;
+  let prefix = source.slice(0, 12000).replace(/^[\s\u200B-\u200D\uFEFF]+/, "");
+  for (let depth = 0; depth < 6; depth++) {
+    if (/^(?:(?:\*\*|__)\s*)?(?:Thoughts?|Inner Self|Private thoughts?)\s*:/i.test(prefix)) return true;
+    const fence = /^```(?:[A-Za-z0-9_-]+)?[ \t]*\r?\n/.exec(prefix);
+    const decoration = /^(?:>>>[ \t]*|[-*•][ \t]+|\d{1,2}[.)][ \t]+|\*\*|__|~~|\*|`)/.exec(prefix);
+    const trim = fence || decoration;
+    if (!trim) break;
+    prefix = prefix.slice(trim[0].length).trimStart();
+  }
+  const bracket = /^[([{]\s*/.exec(prefix);
+  if (bracket) {
+    const body = prefix.slice(bracket[0].length);
+    if (/^(?:delete|forget|remove|del)\s+[A-Za-z0-9_]{1,120}(?:\s|[)\]}]|$)/i.test(body)) return true;
+    const head = /^(["'`“‘]?[A-Za-z0-9_][A-Za-z0-9_-]{0,119}["'`”’]?)\s*(={1,3}|:{1,3})\s*/.exec(body);
+    if (!head) return false;
+    const key = head[1], value = body.slice(head[0].length);
+    // A malformed quoted value or a private-key assignment is unmistakable.
+    // Plain algebra such as (x = 2) and (x = y + z) remains ordinary text.
+    return /[_\-"'`“‘]/.test(key) || /^[`"'“‘«„「]/.test(value) || /^(?:I|my|me)\b/i.test(value);
+  }
+  if (/^[A-Za-z0-9_]{1,120}\s*={1,3}\s*[`"'“‘«„「]/.test(prefix)) return true;
+  // Match only the same bounded, separate terminal first-person operation
+  // accepted by the parser; mid-story fictional notation remains untouched.
+  if (source.length <= 12000) {
+    const tail = /\(([A-Za-z][A-Za-z0-9_]{0,59})\s*=\s*(`[^`]{1,4000}`|"[^"\r\n]{1,4000}"|“[^”]{1,4000}”)\s*\)\s*$/.exec(source);
+    if (tail) {
+      const before = source.slice(0, tail.index);
+      if (/[.!?][\s\n]+$/.test(before) && !/^\s*[(\[{]/.test(before) && /^[`"“]\s*(?:I\b|my\b|me\b)/i.test(tail[2])) return true;
+    }
+  }
+  return false;
+}
+
+function MCPV6ReadInnerThoughtPrefix(source, authorized, depth = 0) {
+  if (!authorized || typeof source !== "string" || depth > 4) return null;
+  const LIMIT = 12000, BLOCK_LIMIT = 16;
+  // A complete leading operation may be decorated by a label or list marker.
+  // Only remove that decoration if the bounded parser accepts its payload.
+  const decoration = /^\s*(?:(?:(?:\*\*|__)\s*)?(?:Thoughts?|Inner Self|Private thoughts?)\s*:(?:\*\*|__)?\s*|[-*•][ \t]+|\d{1,2}[.)][ \t]+)/i.exec(source);
+  if (decoration) {
+    const parsed = MCPV6ReadInnerThoughtPrefix(source.slice(decoration[0].length), true, depth + 1);
+    if (!parsed || !parsed.prefixEnd || decoration[0].length + parsed.prefixEnd > LIMIT) return null;
+    return {...parsed, rawPrefix: decoration[0] + parsed.rawPrefix, prefixEnd: decoration[0].length + parsed.prefixEnd};
+  }
+  const end = Math.min(source.length, LIMIT);
+  const closeFor = {"(": ")", "[": "]", "{": "}"};
+  const quoteFor = {"`": "`", '"': '"', "'": "'", "“": "”", "‘": "’", "«": "»", "„": "“", "「": "」"};
+  const white = p => { while (p < end && /\s/.test(source[p])) p++; return p; };
+  const word = s => /^[A-Za-z0-9_]+$/.test(s);
+  const blocks = [];
+  let cursor = white(0), fence = false;
+  if (source.startsWith("```", cursor)) {
+    const line = /^```(?:[A-Za-z0-9_-]+)?[ \t]*\r?\n/.exec(source.slice(cursor, Math.min(cursor + 80, end)));
+    if (!line) return null;
+    cursor += line[0].length;
+    fence = true;
+  }
+
+  function one(from) {
+    let p = white(from), wrapper = "";
+    for (const candidate of ["**", "__", "~~", "*"]) {
+      if (source.startsWith(candidate, p)) { wrapper = candidate; p = white(p + candidate.length); break; }
+    }
+    const open = source[p], close = closeFor[open];
+    if (!close) return null;
+    const bodyStart = p + 1;
+    p = white(bodyStart);
+    const head = /^([A-Za-z0-9_]{1,120})\s*(={1,3}|:{1,3})\s*/.exec(source.slice(p, end));
+    let operationEnd, bodyEnd, repaired = false;
+    if (!head) {
+      const deletion = /^(?:delete|forget|remove|del)\s+([A-Za-z0-9_]{1,120})\s*/i.exec(source.slice(p, end));
+      if (!deletion) return null;
+      bodyEnd = p + deletion[0].length;
+      if (source[bodyEnd] !== close) return null;
+      operationEnd = bodyEnd + 1;
+    } else {
+      p += head[0].length;
+      const quote = source[p], closingQuote = quoteFor[quote];
+      if (closingQuote) {
+        const valueStart = p + 1;
+        let found = false;
+        for (let q = valueStart; q < end; q++) {
+          if (source[q] === "\\") { q++; continue; }
+          if (source[q] !== closingQuote) continue;
+          const after = white(q + 1);
+          if (source[after] === close) {
+            bodyEnd = q + 1;
+            operationEnd = after + 1;
+            found = true;
+            break;
+          }
+          // Repair only an omitted final bracket after a fully closed, terminal
+          // sentence. Never infer a missing quote or a boundary inside prose.
+          // Whitespace after the quote belongs to the untouched narrative.
+          const completedSentence = /[.!?…][ \t]*$/.test(source.slice(valueStart, q));
+          const separatedTail = q + 1 === source.length || /\s/.test(source[q + 1]);
+          const next = source[after];
+          if (completedSentence && separatedTail && !/[)\]}=:]/.test(next || "")) {
+            bodyEnd = q + 1;
+            operationEnd = q + 1;
+            repaired = true;
+            found = true;
+            break;
+          }
+        }
+        if (!found || bodyEnd - valueStart <= 1) return null;
+      } else {
+        // Bare identifier = rename; unquoted prose is accepted only within a
+        // complete, single-line operation. Do not infer any missing delimiter.
+        const valueStart = p;
+        for (; p < end; p++) {
+          if (source[p] === close) break;
+          if (/[()\[\]{}\r\n]/.test(source[p])) return null;
+        }
+        if (p >= end || source[p] !== close) return null;
+        const value = source.slice(valueStart, p).trim();
+        if (!value || (!word(value) && !/\S\s+\S/.test(value))) return null;
+        bodyEnd = p;
+        operationEnd = p + 1;
+      }
+    }
+    let consumed = operationEnd;
+    if (wrapper) {
+      const wrapperAt = white(consumed);
+      if (!source.startsWith(wrapper, wrapperAt)) return null;
+      consumed = wrapperAt + wrapper.length;
+    }
+    return {
+      // Canonical outer brackets let the existing interpreter process mixed
+      // bracket styles and quoted brackets without re-scanning the narrative.
+      block: "(" + source.slice(bodyStart, bodyEnd).trim() + ")",
+      end: consumed,
+      repaired
+    };
+  }
+
+  while (blocks.length < BLOCK_LIMIT && cursor < end) {
+    const result = one(cursor);
+    if (!result) break;
+    blocks.push(result.block);
+    cursor = result.end;
+  }
+  if (!blocks.length) {
+    // Legacy models sometimes omit the opening bracket or prefix a thought
+    // with a label. Repair only recognizable, quoted assignment syntax.
+    const bare = /^\s*([A-Za-z][A-Za-z0-9_]{0,59}\s*=\s*)(`[^`]{1,4000}`|"[^"\r\n]{1,4000}"|“[^”]{1,4000}”)(?=\s|$|[)\]}])/u.exec(source.slice(0,end));
+    if (bare) {
+      const n = bare[0].length + (/^[)\]}]/.test(source.slice(bare[0].length)) ? 1 : 0);
+      return {blocks:["("+bare[1]+bare[2]+")"], prefixEnd:n, rawPrefix:source.slice(0,n), narrative:source.slice(n)};
+    }
+    // Only unmistakable assignment operations (not ordinary parentheses)
+    // may be recovered from later narrative, and only on an authorized turn.
+    const embedded = /\(([A-Za-z][A-Za-z0-9_]{0,59})\s*=\s*(`[^`]{1,4000}`|"[^"\r\n]{1,4000}"|“[^”]{1,4000}”)\s*\)\s*$/g;
+    const ranges = []; let match;
+    while (source.length <= end && ranges.length < BLOCK_LIMIT && (match = embedded.exec(source))) {
+      // Only a terminal, separate first-person private operation is repaired.
+      // Ordinary parentheticals or fictional notation in the middle stay intact.
+      const before=source.slice(0,match.index);
+      if (!/[.!?][\s\n]+$/.test(before) || /^\s*[(\[{]/.test(before) || !/^[`"“]\s*(?:I\b|my\b|me\b)/i.test(match[2])) break;
+      ranges.push({start:match.index,end:embedded.lastIndex,block:match[0].trimEnd()});
+    }
+    if (ranges.length) {
+      let narrative = "", at=0;
+      for(const r of ranges){narrative+=source.slice(at,r.start);at=r.end;}
+      narrative+=source.slice(at);
+      return {blocks:ranges.map(r=>r.block),prefixEnd:0,rawPrefix:ranges.map(r=>r.block).join("\n"),narrative:narrative.trimEnd()};
+    }
+    return null;
+  }
+  if (fence) {
+    const fenceAt = white(cursor);
+    if (!source.startsWith("```", fenceAt)) return null;
+    cursor = fenceAt + 3;
+  }
+  // Reaching the operation bound with further explicit task syntax should not
+  // partially publish a remaining block. Leave handling to caller diagnostics.
+  if (blocks.length === BLOCK_LIMIT && one(cursor)) return null;
+  return {blocks, prefixEnd: cursor, rawPrefix: source.slice(0, cursor), narrative: source.slice(cursor)};
+}
+
+
 function MCPV5Create_inner_package() {
   // Inner Self hotfix: recognize only an authorized leading thought prefix.
   let innerThoughtConsumed = false;
-  function MCPV6ReadInnerThoughtPrefix(source, authorized) {
-    if (!authorized || typeof source !== "string") return null;
-    const LIMIT = 12000, BLOCK_LIMIT = 16;
-    const end = Math.min(source.length, LIMIT);
-    const closeFor = {"(": ")", "[": "]", "{": "}"};
-    const quoteFor = {"`": "`", '"': '"', "'": "'", "“": "”", "‘": "’", "«": "»", "„": "“", "「": "」"};
-    const white = p => { while (p < end && /\s/.test(source[p])) p++; return p; };
-    const word = s => /^[A-Za-z0-9_]+$/.test(s);
-    const blocks = [];
-    let cursor = white(0), fence = false;
-    if (source.startsWith("```", cursor)) {
-      const line = /^```(?:[A-Za-z0-9_-]+)?[ \t]*\r?\n/.exec(source.slice(cursor, Math.min(cursor + 80, end)));
-      if (!line) return null;
-      cursor += line[0].length;
-      fence = true;
-    }
-  
-    function one(from) {
-      let p = white(from), wrapper = "";
-      for (const candidate of ["**", "__", "~~", "*"]) {
-        if (source.startsWith(candidate, p)) { wrapper = candidate; p = white(p + candidate.length); break; }
-      }
-      const open = source[p], close = closeFor[open];
-      if (!close) return null;
-      const bodyStart = p + 1;
-      p = white(bodyStart);
-      const head = /^([A-Za-z0-9_]{1,120})\s*(={1,3}|:{1,3})\s*/.exec(source.slice(p, end));
-      let operationEnd, bodyEnd, repaired = false;
-      if (!head) {
-        const deletion = /^(?:delete|forget|remove|del)\s+([A-Za-z0-9_]{1,120})\s*/i.exec(source.slice(p, end));
-        if (!deletion) return null;
-        bodyEnd = p + deletion[0].length;
-        if (source[bodyEnd] !== close) return null;
-        operationEnd = bodyEnd + 1;
-      } else {
-        p += head[0].length;
-        const quote = source[p], closingQuote = quoteFor[quote];
-        if (closingQuote) {
-          const valueStart = p + 1;
-          let found = false;
-          for (let q = valueStart; q < end; q++) {
-            if (source[q] === "\\") { q++; continue; }
-            if (source[q] !== closingQuote) continue;
-            const after = white(q + 1);
-            if (source[after] === close) {
-              bodyEnd = q + 1;
-              operationEnd = after + 1;
-              found = true;
-              break;
-            }
-            // Repair only an omitted final bracket after a fully closed, terminal
-            // sentence. Never infer a missing quote or a boundary inside prose.
-            // Whitespace after the quote belongs to the untouched narrative.
-            const completedSentence = /[.!?…][ \t]*$/.test(source.slice(valueStart, q));
-            const separatedTail = q + 1 === source.length || /\s/.test(source[q + 1]);
-            const next = source[after];
-            if (completedSentence && separatedTail && !/[)\]}=:]/.test(next || "")) {
-              bodyEnd = q + 1;
-              operationEnd = q + 1;
-              repaired = true;
-              found = true;
-              break;
-            }
-          }
-          if (!found || bodyEnd - valueStart <= 1) return null;
-        } else {
-          // Bare identifier = rename; unquoted prose is accepted only within a
-          // complete, single-line operation. Do not infer any missing delimiter.
-          const valueStart = p;
-          for (; p < end; p++) {
-            if (source[p] === close) break;
-            if (/[()\[\]{}\r\n]/.test(source[p])) return null;
-          }
-          if (p >= end || source[p] !== close) return null;
-          const value = source.slice(valueStart, p).trim();
-          if (!value || (!word(value) && !/\S\s+\S/.test(value))) return null;
-          bodyEnd = p;
-          operationEnd = p + 1;
-        }
-      }
-      let consumed = operationEnd;
-      if (wrapper) {
-        const wrapperAt = white(consumed);
-        if (!source.startsWith(wrapper, wrapperAt)) return null;
-        consumed = wrapperAt + wrapper.length;
-      }
-      return {
-        // Canonical outer brackets let the existing interpreter process mixed
-        // bracket styles and quoted brackets without re-scanning the narrative.
-        block: "(" + source.slice(bodyStart, bodyEnd).trim() + ")",
-        end: consumed,
-        repaired
-      };
-    }
-  
-    while (blocks.length < BLOCK_LIMIT && cursor < end) {
-      const result = one(cursor);
-      if (!result) break;
-      blocks.push(result.block);
-      cursor = result.end;
-    }
-    if (!blocks.length) {
-      // Legacy models sometimes omit the opening bracket or prefix a thought
-      // with a label. Repair only recognizable, quoted assignment syntax.
-      const label = /^\s*(?:Thought|Inner Self|Private thought)\s*:\s*/i.exec(source);
-      if (label && /^[({\[]/.test(source.slice(label[0].length))) {
-        const parsed = MCPV6ReadInnerThoughtPrefix(source.slice(label[0].length), true);
-        if (parsed) return {...parsed, rawPrefix: label[0] + parsed.rawPrefix, prefixEnd: label[0].length + parsed.prefixEnd};
-      }
-      const bare = /^\s*([A-Za-z][A-Za-z0-9_]{0,59}\s*=\s*)(`[^`]{1,4000}`|"[^"\r\n]{1,4000}"|“[^”]{1,4000}”)(?=\s|$|[)\]}])/u.exec(source.slice(0,end));
-      if (bare) {
-        const n = bare[0].length + (/^[)\]}]/.test(source.slice(bare[0].length)) ? 1 : 0);
-        return {blocks:["("+bare[1]+bare[2]+")"], prefixEnd:n, rawPrefix:source.slice(0,n), narrative:source.slice(n)};
-      }
-      // Only unmistakable assignment operations (not ordinary parentheses)
-      // may be recovered from later narrative, and only on an authorized turn.
-      const embedded = /\(([A-Za-z][A-Za-z0-9_]{0,59})\s*=\s*(`[^`]{1,4000}`|"[^"\r\n]{1,4000}"|“[^”]{1,4000}”)\s*\)\s*$/g;
-      const ranges = []; let match;
-      while (source.length <= end && ranges.length < BLOCK_LIMIT && (match = embedded.exec(source))) {
-        // Only a terminal, separate first-person private operation is repaired.
-        // Ordinary parentheticals or fictional notation in the middle stay intact.
-        const before=source.slice(0,match.index);
-        if (!/[.!?][\s\n]+$/.test(before) || /^\s*[(\[{]/.test(before) || !/^[`"“]\s*(?:I\b|my\b|me\b)/i.test(match[2])) break;
-        ranges.push({start:match.index,end:embedded.lastIndex,block:match[0].trimEnd()});
-      }
-      if (ranges.length) {
-        let narrative = "", at=0;
-        for(const r of ranges){narrative+=source.slice(at,r.start);at=r.end;}
-        narrative+=source.slice(at);
-        return {blocks:ranges.map(r=>r.block),prefixEnd:0,rawPrefix:ranges.map(r=>r.block).join("\n"),narrative:narrative.trimEnd()};
-      }
-      return null;
-    }
-    if (fence) {
-      const fenceAt = white(cursor);
-      if (!source.startsWith("```", fenceAt)) return null;
-      cursor = fenceAt + 3;
-    }
-    // Reaching the operation bound with further explicit task syntax should not
-    // partially publish a remaining block. Leave handling to caller diagnostics.
-    if (blocks.length === BLOCK_LIMIT && one(cursor)) return null;
-    return {blocks, prefixEnd: cursor, rawPrefix: source.slice(0, cursor), narrative: source.slice(cursor)};
-  }
-
   // Your "Library" tab should look like this
 
   /**
@@ -4219,6 +4292,10 @@ function MCPV5Create_inner_package() {
 
   function InnerSelf(hook) {
       "use strict";
+      // The wrappers explicitly identify their hook. Some hosts retain maxChars
+      // on Input/Output; that metadata must not route those hooks into Context.
+      const contextHook = hook === "context" ||
+          ((hook === undefined || hook === null || hook === "") && Number.isInteger(info.maxChars));
 
       const S = {
 
@@ -4463,7 +4540,7 @@ function MCPV5Create_inner_package() {
                   {
                       message: "Show detailed guide:",
                       builder: (cfg = {}) => ` ${(
-                          ((hook === "context") || Number.isInteger(info.maxChars))
+                          (contextHook)
                           ? config.guide ?? cfg.setter?.(false)
                           : false
                       )}`,
@@ -4898,7 +4975,7 @@ function MCPV5Create_inner_package() {
 
       const getPrevAction = () => history.findLast(a => !/^[\u200B-\u200D]*$/.test(a?.text ?? a?.rawText ?? ""));
 
-      if ((hook === "context") || Number.isInteger(info.maxChars)) {
+      if (contextHook) {
 
           const limit = Math.max((Math.min(text.length, info.maxChars) - 10), 4500);
 
@@ -5882,8 +5959,8 @@ function MCPV5Create_inner_package() {
           }
           text ||= "\u200B";
           return;
-      } else if ((text.includes(">>>") && text.includes("<<<")) ||
-          ((3000 < text.length) && !(typeof IS.agent === "string" && IS.agent.trim()))) {
+      } else if (((text.includes(">>>") && text.includes("<<<")) || (3000 < text.length)) &&
+          !(typeof IS.agent === "string" && IS.agent.trim())) {
 
           IS.agent = "";
           return;
@@ -6028,6 +6105,25 @@ function MCPV5Create_inner_package() {
       text = text.replace(/[\u200B-\u200D]+/g, "");
       const expectedThought = typeof IS.agent === "string" && IS.agent.trim().length > 0;
       const envelope = MCPV6ReadInnerThoughtPrefix(text, expectedThought);
+      if (expectedThought && config.debug && (envelope || MCPV62LooksLikeInnerOperation(text))) {
+          MCPV62_DEBUG_TASK_VISIBLE = true;
+      }
+      // Recognizable private task text must never fall back to visible story
+      // solely because a quote, bracket, wrapper or length bound was invalid.
+      // Check the remainder BEFORE applying any operation so a partly valid
+      // packet is withheld atomically, with no partial Brain write.
+      const malformedPrivate = expectedThought && !config.debug && (
+          (!envelope && MCPV62LooksLikeInnerOperation(text)) ||
+          (envelope && MCPV62LooksLikeInnerOperation(envelope.narrative))
+      );
+      if (malformedPrivate) {
+          IS.agent = "";
+          text = "\u200B";
+          innerThoughtConsumed = true;
+          state.message = "Inner Self withheld a response with incomplete or unsupported private-thought formatting. No thoughts were saved. Retry or generate a new response.";
+          MCPV5RecordDiagnostic("inner-response-withheld", "Recognizable private response could not be safely separated; no raw task text published or Brain operations applied.");
+          return;
+      }
       if (!envelope) { IS.agent = ""; return; }
       const protectedNarrative = envelope.narrative;
       const blocks = envelope.blocks;
@@ -47160,20 +47256,6 @@ function selectEventByWeight(events) {
     return events[events.length - 1];
 }
 
-function computeHash(str) {
-    let hash = 5381;
-    for (let i = 0; i < str.length; i++) {
-        hash = ((hash << 5) + hash) ^ str.charCodeAt(i);
-    }
-    return hash >>> 0;
-}
-
-function computeCardHash(card) {
-    let content = getCardText(card) || '';
-    let title = getCardTitle(card);
-    return computeHash(title + '###' + content);
-}
-
 const DEFAULT_STOP_WORDS = new Set([
     'a', 'an', 'and', 'are', 'as', 'at', 'be', 'by', 'can', 'do', 'for', 'from', 'had', 'has', 'have',
     'he', 'her', 'his', 'i', 'in', 'is', 'it', 'its', 'me', 'my', 'of', 'on', 'or', 'she', 'that',
@@ -47214,17 +47296,6 @@ function cardCoverageScore(cardTokens, cardNorm, contextWeightMap, idfMap) {
         }
     }
     return intersectionWeight / cardNorm;
-}
-
-function getCardsSignature(regularCards) {
-    let items = [];
-    for (let card of regularCards) {
-        let title = getCardTitle(card);
-        let hash = computeCardHash(card);
-        items.push(title + ':' + hash);
-    }
-    items.sort();
-    return items.join('|');
 }
 
 function buildCardBags(regularCards, customStopWords) {
@@ -47305,14 +47376,14 @@ function getCardHierarchy(card, allCards, visited = new Set()) {
     return [card];
 }
 
-function hierarchySimilarity(hierarchyCards, contextWeightMap, customStopWords, state) {
+function hierarchySimilarity(hierarchyCards, contextWeightMap, bags, idfMap) {
     if (!hierarchyCards.length) return 0;
     let scores = [];
     for (let card of hierarchyCards) {
         let title = getCardTitle(card);
-        let bag = state.__sceCardBags[title];
+        let bag = bags[title];
         if (!bag) continue;
-        let score = cardCoverageScore(bag.tokens, bag.norm, contextWeightMap, state.__sceIdfMap);
+        let score = cardCoverageScore(bag.tokens, bag.norm, contextWeightMap, idfMap);
         scores.push(score);
     }
     if (scores.length === 0) return 0;
@@ -47340,25 +47411,10 @@ function selectRecallCandidates(text, allCards, regularCards, config) {
         console.log("[SCE] No regular cards for recall");
         return [];
     }
-    if (!state.__sceCardBags) state.__sceCardBags = {};
-
-    let currentSignature = getCardsSignature(regularCards);
-    let needRebuild = (state.__sceRecallSignature !== currentSignature);
-    let customStop = config.customStopWords || [];
-
-    if (needRebuild) {
-        let { bags, idfMap } = buildCardBags(regularCards, customStop);
-        state.__sceCardBags = bags;
-        state.__sceIdfMap = idfMap;
-        state.__sceRecallSignature = currentSignature;
-        console.log("[SCE] Rebuilt card bags with IDF. Cards:", regularCards.length);
-    } else {
-        if (!state.__sceIdfMap || typeof state.__sceIdfMap.get !== "function") {
-            let { bags, idfMap } = buildCardBags(regularCards, customStop);
-            state.__sceCardBags = bags;
-            state.__sceIdfMap = idfMap;
-        }
-    }
+    // Each context is isolated. Keep the derived token index local to recall
+    // so neither the player save nor later modules retain the whole deck.
+    const customStop = config.customStopWords || [];
+    const { bags, idfMap } = buildCardBags(regularCards, customStop);
 
     let decayRate = config.recallDecayRate !== undefined ? config.recallDecayRate : 1.0;
     decayRate = Math.min(1.0, Math.max(0.0, decayRate));
@@ -47406,9 +47462,9 @@ function selectRecallCandidates(text, allCards, regularCards, config) {
             if (isEventCard(card) || title.toLowerCase().includes('config')) continue;
             if (getCardParent(card)) continue;
 
-            let bag = state.__sceCardBags[title];
+            let bag = bags[title];
             if (!bag || bag.tokens.length === 0) continue;
-            let score = cardCoverageScore(bag.tokens, bag.norm, weightMapClean, state.__sceIdfMap);
+            let score = cardCoverageScore(bag.tokens, bag.norm, weightMapClean, idfMap);
             if (score >= threshold) {
                 let weight = getCardWeight(card)*MCPV6RecallBoost(card);
                 singles.push({
@@ -47428,7 +47484,7 @@ function selectRecallCandidates(text, allCards, regularCards, config) {
             let hierarchy = getCardHierarchy(card, allCards);
             if (!hierarchy.length) continue;
 
-            let hierarchyScore = hierarchySimilarity(hierarchy, weightMapRaw, customStop, state);
+            let hierarchyScore = hierarchySimilarity(hierarchy, weightMapRaw, bags, idfMap);
             if (hierarchyScore >= threshold) {
                 let weight = getCardWeight(card)*MCPV6RecallBoost(card);
                 hierarchies.push({
@@ -47466,9 +47522,9 @@ function selectRecallCandidates(text, allCards, regularCards, config) {
             if (usedOverallTitles.has(title)) continue;
             if (getCardParent(card)) continue;
 
-            let bag = state.__sceCardBags[title];
+            let bag = bags[title];
             if (!bag || bag.tokens.length === 0) continue;
-            let score = cardCoverageScore(bag.tokens, bag.norm, weightMapClean, state.__sceIdfMap);
+            let score = cardCoverageScore(bag.tokens, bag.norm, weightMapClean, idfMap);
             if (score >= threshold) {
                 let weight = getCardWeight(card)*MCPV6RecallBoost(card);
                 let weightedScore = score * weight;
@@ -47494,7 +47550,7 @@ function selectRecallCandidates(text, allCards, regularCards, config) {
             let hierarchy = getCardHierarchy(card, allCards);
             if (!hierarchy.length) continue;
 
-            let hierarchyScore = hierarchySimilarity(hierarchy, weightMapRaw, customStop, state);
+            let hierarchyScore = hierarchySimilarity(hierarchy, weightMapRaw, bags, idfMap);
             if (hierarchyScore >= threshold) {
                 let weight = getCardWeight(card)*MCPV6RecallBoost(card);
                 let weightedScore = hierarchyScore * weight;
@@ -48833,6 +48889,37 @@ function MCPV5Create_ar() {
   return { run };
 }
 
+function MCPV5IsUscConfig(card) {
+  return typeof card?.entry === "string" && (card.keys === "[CONFIG] Banned words" ||
+    card.entry.includes("# Put phrases in this story card to remove them."));
+}
+
+function MCPV5UscPhrases(card) {
+  const phrases = {aggressive: [], precise: []};
+  let section;
+  for (const line of (card?.entry || "").split("\n")) {
+    const trimmed = line.trim();
+    const header = /^\{(aggressive|precise):\}$/i.exec(trimmed);
+    if (header) section = phrases[header[1].toLowerCase()];
+    else if (section && trimmed && !trimmed.startsWith("#")) {
+      for (const value of trimmed.split(",")) {
+        const phrase = value.trim();
+        if (phrase) section.push(phrase);
+      }
+    }
+  }
+  return phrases;
+}
+
+function MCPV5UscContextText(text, config) {
+  if (!config) return text;
+  const {aggressive, precise} = MCPV5UscPhrases(config);
+  const phrases = aggressive.concat(precise).filter(value => value.length <= 70).slice(0, 8);
+  if (!phrases.length) return text;
+  const hint = "\n\n[Style: avoid these overused phrases when possible: " + phrases.join("; ") + "]";
+  return text.length + hint.length <= (info?.maxChars ?? Infinity) ? text + hint : text;
+}
+
 function MCPV5Create_usc_e() {
   //USC-E Library Tab
 
@@ -49072,26 +49159,11 @@ function MCPV5Create_usc_e() {
     try {
       if (typeof text !== "string" || !text) return text;
 
-      const userConfig = {
-        aggressive: [],
-        precise: []
-      };
+      let userConfig = {aggressive: [], precise: []};
 
       // Read the optional configurable banned-words Story Card.
       if (Array.isArray(storyCards)) {
-        let configCard = null;
-
-        for (const card of storyCards) {
-          if (!card || typeof card.entry !== "string") continue;
-
-          if (
-            card.keys === "[CONFIG] Banned words" ||
-            card.entry.includes("# Put phrases in this story card to remove them.")
-          ) {
-            configCard = card;
-            break;
-          }
-        }
+        const configCard = storyCards.find(MCPV5IsUscConfig);
 
         if (!configCard && typeof addStoryCard === "function") {
           const entry =
@@ -49110,31 +49182,7 @@ function MCPV5Create_usc_e() {
             log("Cliche config card creation error:", e);
           }
         } else if (configCard) {
-          const lines = configCard.entry.split("\n");
-          let section = "";
-
-          for (const line of lines) {
-            const trimmed = line.trim();
-
-            if (/^\{AGGRESSIVE:\}$/i.test(trimmed)) {
-              section = "aggressive";
-              continue;
-            }
-
-            if (/^\{PRECISE:\}$/i.test(trimmed)) {
-              section = "precise";
-              continue;
-            }
-
-            if (!section || !trimmed || trimmed.startsWith("#")) continue;
-
-            const phrases = trimmed.split(",");
-
-            for (const phrase of phrases) {
-              const value = phrase.trim();
-              if (value) userConfig[section].push(value);
-            }
-          }
+          userConfig = MCPV5UscPhrases(configCard);
         }
       }
 
@@ -49262,23 +49310,75 @@ function MCPV5Create_usc_e() {
   return { run };
 }
 
+// Remove only text this module previously published. The old first-']'
+// expression cut a marker in half when a stage contained its own brackets.
+// Trying the complete blocks first also preserves the user's note whitespace.
+function MCPV62StripSlowBurnMarkers(note, markers) {
+  let clean = typeof note === "string" ? note : "";
+  const owned = [...new Set((Array.isArray(markers) ? markers : [])
+    .filter(marker => typeof marker === "string" && marker.length))]
+    .sort((a, b) => b.length - a.length);
+  for (const marker of owned) {
+    let at = clean.indexOf(marker);
+    while (at >= 0) {
+      let before = clean.slice(0, at);
+      let after = clean.slice(at + marker.length);
+      // Each publication adds exactly this separator. Remove that separator,
+      // without trimming the user's surrounding text or searching by NPC name.
+      if (before.endsWith("\n\n")) before = before.slice(0, -2);
+      else if (before.endsWith("\n")) before = before.slice(0, -1);
+      else if (!before && after.startsWith("\n\n")) after = after.slice(2);
+      else if (!before && after.startsWith("\n")) after = after.slice(1);
+      clean = before + after;
+      at = clean.indexOf(marker);
+    }
+  }
+  return clean;
+}
+
 function MCPV5Create_slow_burn() {
   function run(tab) {
     const text = MCPV5SafeText(globalThis.text," ");
-    if (!state.mcpSlowBurn || typeof state.mcpSlowBurn!=="object") state.mcpSlowBurn={version:2,npcs:{},marker:""};
+    if (tab !== "input" && tab !== "output") return {text};
+    if (!state.mcpSlowBurn || typeof state.mcpSlowBurn!=="object" || Array.isArray(state.mcpSlowBurn)) state.mcpSlowBurn={version:2,npcs:{},marker:""};
     const store=state.mcpSlowBurn;
-    const old=store.npc || state.npc;
-    if (!store.npcs || typeof store.npcs!=="object") store.npcs={};
+    // Earlier standalone versions kept only name and level in shared state.npc.
+    // Other scripts can use the same field for combat stats or unrelated levels.
+    const legacy=state.npc;
+    const old=store.npc || (legacy && typeof legacy.name === "string" &&
+      Object.keys(legacy).every(key => key === "name" || key === "level") ? legacy : null);
+    if (!store.npcs || typeof store.npcs!=="object" || Array.isArray(store.npcs)) store.npcs={};
     if (old && old.name && Number.isFinite(Number(old.level)) && !store.npcs[String(old.name).toLowerCase()]) store.npcs[String(old.name).toLowerCase()]={name:old.name,level:Math.max(0,Math.min(100,Number(old.level)))};
     store.version=2;
+    if (tab === "input") store.lastOutput=null;
+    const action=Number.isSafeInteger(info?.actionCount) && info.actionCount>=0 ? info.actionCount : null;
+    const outputReceipt=tab === "output" && action!==null
+      ? {action,hash:MCPV5HashString(text),length:text.length} : null;
+    // A platform retry can append the accepted response to history and miss
+    // the host's replay cache. Score identical evidence only once per action;
+    // always refresh its AN marker and leave changed-output rollback to host.
+    const duplicateOutput=outputReceipt && store.lastOutput &&
+      store.lastOutput.action===outputReceipt.action &&
+      store.lastOutput.hash===outputReceipt.hash &&
+      store.lastOutput.length===outputReceipt.length;
+    // The cooperative memory broker runs after this module. Keep the exact
+    // previous publication so it can remove an old/renamed/deleted NPC marker.
+    store.previousMarkers = [store.marker, ...(Array.isArray(store.markers) ? store.markers : [])]
+      .filter(marker => typeof marker === "string" && marker.length);
     const entries=[]; const seen=new Set();
     for (const card of storyCards) {
       const e=String(card.entry||""); if (!e.includes("Evolution Stages")) continue;
-      const name=(e.match(/^Character Name:\s*(.+)$/im)||[])[1]?.trim(); if(!name || name.length>80) continue;
+      // V5.4.6 accepted indented and bulleted metadata. Anchoring directly at
+      // column zero in V5.6.0 made those existing cards disappear from the AN.
+      const metadata = label => e.match(new RegExp("^[ \\t]*(?:[-*][ \\t]+)?" + label + ":[ \\t]*([^\\r\\n]*)", "im"));
+      const name=(metadata("Character Name")||[])[1]?.trim(); if(!name || name.length>80) continue;
       const key=name.toLowerCase(); if(seen.has(key)||["__proto__","constructor","prototype"].includes(key))continue;seen.add(key);
-      const v=store.npcs[key] || (store.npcs[key]={name,level:0});
-      const rate=(label,d)=>{const m=e.match(new RegExp("^"+label+":\\s*([0-9.]+)","im"));const n=m?Number(m[1]):d;return Number.isFinite(n)?Math.min(100,Math.max(0,n)):d;};
-      if(tab==="output") {
+      let v=store.npcs[key];
+      if (!v || typeof v !== "object" || Array.isArray(v)) v=store.npcs[key]={name,level:0};
+      v.name=name;
+      v.level=Number.isFinite(Number(v.level)) ? Math.max(0,Math.min(100,Number(v.level))) : 0;
+      const rate=(label,d)=>{const field=metadata(label);const m=field && field[1].match(/^([0-9.]+)/);const n=m?Number(m[1]):d;return Number.isFinite(n)?Math.min(100,Math.max(0,n)):d;};
+      if(tab==="output" && !duplicateOutput) {
         const re=new RegExp("^(?:then\\s+)?"+MCPV5EscapeRegExp(name)+"(?![\\p{L}\\p{N}_'-])","iu");
         const sentences=(text.slice(0,10000).match(/[^.!?\n]+/g)||[]).map(x=>x.trim()).filter(x=>re.test(x)&&/\b(?:you|your)\b/i.test(x)&&!/\b(?:not|never|no|cannot|without|would|might|could)\b|n['’]t\b/i.test(x));
         const gainRate=rate("Gain Rate",0.2), drainRate=rate("Drain Rate",0.5);
@@ -49300,12 +49400,18 @@ function MCPV5Create_slow_burn() {
       let stage="Normal behavior.", best=-1;for(const line of e.split("\n")){const m=line.match(/^\s*(\d+):\s*(.*)/);if(m&&+m[1]<=v.level&&+m[1]>best){best=+m[1];stage=m[2];}}
       entries.push("["+name+"'s State: "+stage.slice(0,300)+" ("+v.level.toFixed(1)+"/100)]");
     }
-    state.memory ||= {}; let note=String(state.memory.authorsNote||"");
-    for(const marker of [store.marker,...(store.markers||[])]) if(marker)note=note.split(marker).join("").trim();
-    for(const name of seen){const re=new RegExp("\\["+MCPV5EscapeRegExp(store.npcs[name].name)+"'s State:[^\\]\\r\\n]*\\]","g");note=note.replace(re,"").trim();}
-    store.markers=MCPV5CapabilityRole("slow_burn","relationshipPacing",MCPV5_ACTIVE_PLAN)==="observer"?[]:entries.slice(0,16);
+    if (!state.memory || typeof state.memory !== "object" || Array.isArray(state.memory)) state.memory={};
+    const note=MCPV62StripSlowBurnMarkers(state.memory.authorsNote,store.previousMarkers);
+    const markers=MCPV5CapabilityRole("slow_burn","relationshipPacing",MCPV5_ACTIVE_PLAN)==="observer"?[]:entries.slice(0,16);
+    // A nonempty state override masks the Author's Note in the AI Dungeon UI.
+    // Publish directly into Context when the platform should use its own note.
+    store.markers=note ? markers : [];
+    store.contextMarkers=note ? [] : markers;
     store.marker=store.markers.join("\n"); if(entries.length) store.npc={...store.npcs[[...seen][0]]};
-    state.memory.authorsNote=[note,store.marker].filter(Boolean).join("\n\n");
+    if (note || state.memory.authorsNote) {
+      state.memory.authorsNote=[note,store.marker].filter(Boolean).join("\n\n");
+    }
+    if (tab === "output") store.lastOutput=outputReceipt;
     return {text};
   }
   return {run};
@@ -50411,7 +50517,7 @@ function MCPV5RunProfile(id, tab, incomingText, plan, filterStory) {
       MCPV5Name(id) + " / " + tab + " / " +
       String(error && error.message ? error.message : error)
     );
-    log("MCP V5.6.1 module error:", MCPV5Name(id), tab, error);
+    log("MCP V5.6.2 module error:", MCPV5Name(id), tab, error);
     return { text: original, __mcpOk: false };
   } finally {
     if (!committed) {
@@ -51326,7 +51432,11 @@ function MCPV6CancelTask(owner,reason) {
 function MCPV6CleanupDisabled(previous,next) {
   if(previous.stackable_inventory && !next.stackable_inventory) MCPV6CancelGate();
   if(previous.slow_burn && !next.slow_burn && state.memory && state.mcpSlowBurn) {
-    let note=String(state.memory.authorsNote||"");for(const marker of [state.mcpSlowBurn.marker,...(state.mcpSlowBurn.markers||[])])if(marker)note=note.split(marker).join("");state.memory.authorsNote=note.trim();
+    const store=state.mcpSlowBurn;
+    if (state.memory.authorsNote) {
+      state.memory.authorsNote=MCPV62StripSlowBurnMarkers(state.memory.authorsNote,[store.marker,...(Array.isArray(store.markers)?store.markers:[]),...(Array.isArray(store.previousMarkers)?store.previousMarkers:[])]);
+    }
+    store.contextMarkers=[];
   }
   for(const [id,b,e] of [["living_meters",MCPV5_LM_FRONT_MEMORY_BEGIN,MCPV5_LM_FRONT_MEMORY_END],["character_continuity",MCPV5_CC_FRONT_MEMORY_BEGIN,MCPV5_CC_FRONT_MEMORY_END]])if(previous[id]&&!next[id]&&state.memory)state.memory.frontMemory=MCPV5StripOwnedFrontMemoryBlock(state.memory.frontMemory,b,e);
   const root=MCPV5Root();if(root.transaction && !next[root.transaction.owner])MCPV6CancelTask(root.transaction.owner,"Module disabled");
@@ -51339,12 +51449,34 @@ function MCPV6CardPrompt(prompt) {
 }
 function MCPV6EventKey(tab,original) {
   const h=Array.isArray(history)?history.slice(-4).map(a=>[a?.id??null,a?.type??null,MCPV5HashString(a?.text??a?.rawText??"")]):[];
-  return MCPV5HashString(JSON.stringify([tab,info?.actionCount??-1,h,original]));
+  const event = [tab, info?.actionCount ?? -1, h, original];
+  if (tab === "context") event.push(info?.maxChars ?? null, info?.memoryLength ?? null);
+  return MCPV5HashString(JSON.stringify(event));
 }
 function MCPV6ControlCommand(raw,root) {
-  const clean=String(raw).replace(/^\s*>?\s*(?:you\s+say,?\s*["“]?)?/i,"").trim().replace(/["”]$/,""),m=/^\/mms\s+(\S+)(?:\s+(.*))?$/i.exec(clean);if(!m)return null;
+  const source = String(raw).trim();
+  let clean = source.replace(/^>\s*/, "");
+  const action = /^(.+?)\s+(?:(says?)(?=[\s,:"“])[,:]?\s*|(?=\/mms\b))(.+)$/i.exec(clean);
+  if (action) {
+    const speaker = action[1].toLowerCase();
+    const names = Array.isArray(info.characterNames) ? info.characterNames : [];
+    const player = speaker === "you" || names.some(name => String(name).toLowerCase() === speaker);
+    if (player && (source.startsWith(">") || (speaker === "you" && action[2]))) {
+      let command = action[3].trim();
+      if (action[2] && /^["“]/.test(command)) {
+        // Unwrap only a complete Say action. Do not run commands quoted in prose.
+        const quotation = /^["“]([^"”]*)["”]\.?$/.exec(command);
+        if (!quotation) return null;
+        command = quotation[1];
+      }
+      // AI Dungeon may finish Do/Say actions with a period.
+      clean = command.trim().replace(/\.$/, "");
+    }
+  }
+  const m = /^\/mms\s+(\S+)(?:\s+(.*))?$/i.exec(clean);
+  if (!m) return null;
   const cmd=m[1].toLowerCase(),arg=String(m[2]||"").trim();
-  if(cmd==="help")return "MMS 5.6.1: /mms status | errors | conflicts | performance | cancel | recover | pause | resume | profile Roleplay/RPG/Lightweight/All On/All Off | cast NAME | uncast NAME | advance arc"+(root.settings.inventoryMode==="Mapped"?" | map-item SIS item | RealmHeart item | unmap-item SIS item | RealmHeart item":"");
+  if(cmd==="help")return "MMS 5.6.2: /mms status | errors | conflicts | performance | cancel | recover | pause | resume | profile Roleplay/RPG/Lightweight/All On/All Off | cast NAME | uncast NAME | advance arc"+(root.settings.inventoryMode==="Mapped"?" | map-item SIS item | RealmHeart item | unmap-item SIS item | RealmHeart item":"");
   if(cmd==="status")return (root.planSummary||[]).join("\n")+"\n"+JSON.stringify(root.lastRun||{}).slice(0,700);
   if(cmd==="errors")return (root.diagnostics||[]).slice(-10).map(d=>d.kind+": "+d.data).join("\n")||"No recorded diagnostics.";
   if(cmd==="conflicts")return (root.conflictStatus||[]).join("\n");
@@ -51374,22 +51506,42 @@ function MCPV6MechanicalOutcome(root,plan,input) {
 }
 let MCPV6_DETECT_CONTEXT_TASK=false;
 function MCPV6DetectContextTask(plan){MCPV6_DETECT_CONTEXT_TASK=true;try{return MCPV5ActiveTransaction("output",plan);}finally{MCPV6_DETECT_CONTEXT_TASK=false;}}
-function MCPV6FitAtomic(candidate,base,cap) {
-  const budget=Number.isFinite(cap)?cap:Number(info?.maxChars)||Infinity;
-  candidate=String(candidate||"");base=String(base||"");if(candidate.length<=budget)return candidate;
-  // Only remove oldest Recent Story material with known section boundaries.
-  // Never trim arbitrary prompt content or newer narrative to squeeze in an instruction.
-  const heading=/(?:^|\n)Recent Story:\s*\n?/i.exec(base);if(!heading)return null;
-  const start=heading.index+heading[0].length;
-  const tail=base.slice(start);const endMarker=/(?:\n\s*(?:\[Author's note:|Author's Note:|Plot Essentials:|AI Instructions:|World Lore:|<SYSTEM>|<CC_FRONT_MEMORY>|<LM_FRONT_MEMORY>|<MMS_SIS_GATE>))/i.exec(tail);
-  const storyEnd=endMarker?start+endMarker.index:base.length;
-  const story=base.slice(start,storyEnd);
-  if(!story||story.length<=1200)return null;
-  const need=candidate.length-budget;const max=Math.min(Math.floor(story.length*0.22),story.length-1200);
-  if(need>max||!candidate.includes(story))return null;
-  let cut=need;const at=story.slice(cut,Math.min(max,cut+200)).search(/\n|[.!?]\s/);if(at>=0)cut+=at+1;
-  if(cut>max)return null;
-  const shortened=candidate.replace(story,story.slice(cut).trimStart());return shortened.length<=budget?shortened:null;
+function MCPV6FitAtomic(candidate, base, cap) {
+  const budget = Number.isFinite(cap) ? cap :
+    (Number.isFinite(info?.maxChars) ? info.maxChars : Infinity);
+  candidate = String(candidate || "");
+  base = String(base || "");
+  if (candidate.length <= budget) return candidate;
+
+  // The platform's memory prefix may quote a whole passage or a section heading.
+  const heading = /^Recent Story:[ \t]*(?:\r?\n)?/gim;
+  heading.lastIndex = Math.max(0, Number(info?.memoryLength) || 0);
+  const match = heading.exec(base);
+  if (!match) return null;
+  const start = heading.lastIndex;
+  const tail = base.slice(start);
+  const end = /(?:\n\s*(?:\[Author's note:|Author's Note:|Plot Essentials:|AI Instructions:|World Lore:|<SYSTEM>|<CC_FRONT_MEMORY>|<LM_FRONT_MEMORY>|<MMS_SIS_GATE>))/i.exec(tail);
+  const story = end ? tail.slice(0, end.index) : tail;
+  const need = candidate.length - budget;
+  const maxCut = Math.min(Math.floor(story.length * 0.22), story.length - 1200);
+  if (need > maxCut) return null;
+
+  // Locate the known section before removing characters. Story text is literal,
+  // including dollar signs, and may also occur in plot essentials or an instruction.
+  let offset = candidate.indexOf(base);
+  if (offset >= 0) {
+    if (candidate.indexOf(base, offset + 1) >= 0) return null;
+    offset += start;
+  } else {
+    const section = match[0] + story;
+    offset = candidate.indexOf(section);
+    if (offset < 0 || candidate.indexOf(section, offset + 1) >= 0) return null;
+    offset += match[0].length;
+  }
+  const boundary = story.slice(need, Math.min(maxCut, need + 200)).search(/\n|[.!?]\s/);
+  const cut = boundary < 0 ? need : need + boundary + 1;
+  const kept = story.slice(cut).trimStart();
+  return candidate.slice(0, offset) + kept + candidate.slice(offset + story.length);
 }
 // Preserve V5.4.6 keyword evidence rather than discarding a whole sentence
 // merely because it contains negation or a historical reference.
@@ -51428,6 +51580,15 @@ function MCPV6NameMention(text,name){
 function MCPV6ThoughtSimilarity(a,b){const words=v=>new Set(String(v||"").toLowerCase().match(/\p{L}{3,}/gu)||[]);const x=words(a),y=words(b);if(x.size<3||y.size<3)return 0;let common=0;for(const w of x)if(y.has(w))common++;return common/(x.size+y.size-common);}
 function MCPV6RetryKey(plan,settings){return MCPV5HashString(JSON.stringify([info?.actionCount??-1,(Array.isArray(history)?history.slice(-6):[]).map(a=>[a?.id??null,a?.type??null,MCPV5HashString(a?.text??a?.rawText??"")]),MCPV5PlanSignature(plan,settings)]));}
 function MCPV6RetrySnapshot(){
+  // These persisted strings alone are a lower bound on the serialized size.
+  // Skip a checkpoint known to exceed its budget before encoding the deck.
+  let minimum = 0;
+  for (const card of MCPV5_NATIVE_STORY_CARDS) {
+    if (!card || card.keys === MCPV5_CARD_KEYS) continue;
+    if (typeof card.entry === "string") minimum += card.entry.length;
+    if (typeof card.description === "string") minimum += card.description.length;
+    if (minimum > 120000) return null;
+  }
   const data={};for(const k of Object.keys(state))if(k!=="mcpCompatibilityHost"&&k!=="mcpExactCollection")data[k]=state[k];
   const cards=MCPV5_NATIVE_STORY_CARDS.filter(c=>c&&c.keys!==MCPV5_CARD_KEYS);
   const json=MCPV5CloneStateValue({data,cards},120000);return json.ok?json.value:null;
@@ -51440,7 +51601,7 @@ function MCPV6CaptureRetry(root){
 }
 function MCPV61RetryFilterHash(snapshot) {
   if(!snapshot)return "";
-  return MCPV5HashString(JSON.stringify({data:snapshot.data,cards:snapshot.cards.map(c=>c.keys==="[CONFIG] Banned words"?{...c,entry:""}:c)}));
+  return MCPV5HashString(JSON.stringify({data:snapshot.data,cards:snapshot.cards.map(c=>MCPV5IsUscConfig(c)?{...c,entry:""}:c)}));
 }
 function MCPV6CommitRetry(root,key,raw,before){
   const after=MCPV6RetrySnapshot();if(!after||MCPV6RetryDeckSignature(after.cards)!==MCPV6RetryDeckSignature(before.snap.cards)){root.retryCheckpoint=null;return;}
@@ -51455,20 +51616,141 @@ function MCPV6RestoreRetry(root,key,raw,filterEdit=false){
   // Only restore in-place when the exact deck identities and post-state still match.
   for(const k of Object.keys(state))if(k!=="mcpCompatibilityHost"&&k!=="mcpExactCollection"&&!Object.prototype.hasOwnProperty.call(before.data,k))delete state[k];
   for(const k of Object.keys(before.data))state[k]=before.data[k];
-  for(let i=0;i<physical.length;i++){const c=physical[i],v=before.cards[i];const newEntry=filterEdit&&c.keys==="[CONFIG] Banned words"?c.entry:undefined;for(const k of Object.keys(c))if(!Object.prototype.hasOwnProperty.call(v,k))delete c[k];Object.assign(c,v);if(newEntry!==undefined)c.entry=newEntry;}
+  for(let i=0;i<physical.length;i++){const c=physical[i],v=before.cards[i];const newEntry=filterEdit&&MCPV5IsUscConfig(c)?c.entry:undefined;for(const k of Object.keys(c))if(!Object.prototype.hasOwnProperty.call(v,k))delete c[k];Object.assign(c,v);if(newEntry!==undefined)c.entry=newEntry;}
   const h=cp.before.host;root.actionSchedule=h.schedule;root.inventoryLedger=h.ledger;root.mechanicalRoll=h.mechanicalRoll;root.sceDeliveredEvent=h.sceDeliveredEvent;root.thoughtSpotlight=h.thoughtSpotlight;
   if(root.eventJournal?.length)root.eventJournal.pop();root.retryCheckpoint=null;MCPV5RecordDiagnostic("retry-reconciled","Restored unchanged pre-response state for a replacement output.");return true;
 }
 
+// This receipt is deliberately much smaller than a retry checkpoint. Privacy
+// must not depend on cloning a large adventure or undoing a player's card edit.
+function MCPV62InnerResponseKey(omitLast) {
+  const actions = Array.isArray(history) ? history : [];
+  const recent = (omitLast ? actions.slice(0, -1) : actions).slice(-6).map(action => [
+    action?.id ?? null, action?.type ?? null,
+    MCPV5HashString(action?.text ?? action?.rawText ?? "")
+  ]);
+  return MCPV5HashString(JSON.stringify([info?.actionCount ?? -1, recent]));
+}
+
+function MCPV62InnerReceiptMatches(root) {
+  const receipt = root?.innerThoughtReceipt;
+  if (!(receipt && receipt.version === 1 && typeof receipt.owner === "string" &&
+    receipt.owner.trim() && receipt.action === (info?.actionCount ?? -1) &&
+    typeof receipt.key === "string")) return false;
+  if (receipt.key === MCPV62InnerResponseKey()) return true;
+  // Some retry lifecycles include the previously displayed response in history.
+  // Recognize only that exact one-response addition at the same action count;
+  // this does not loosen the separate state/card rollback checks.
+  const last = Array.isArray(history) && history.length ? history[history.length - 1] : null;
+  const visible = String(last?.text ?? last?.rawText ?? "").trimStart();
+  return typeof receipt.visibleHash === "string" && receipt.visibleLength === visible.length &&
+    receipt.visibleHash === MCPV5HashString(visible) && receipt.key === MCPV62InnerResponseKey(true);
+}
+
+function MCPV62PrivateResponseRisk(source) {
+  const root = state.mcpCompatibilityHost;
+  const enabled = root?.enabled || {};
+  const inner = (
+    !!String(state.InnerSelf?.agent || "").trim() ||
+    (MCPV62InnerReceiptMatches(root) && MCPV62LooksLikeInnerOperation(source))
+  );
+  return inner ||
+    (enabled.living_characters !== false && !!String(state.livingThoughts?.pendingChar || "").trim()) ||
+    (enabled.character_continuity !== false && state.characterContinuityStableV1?.currentPlan?.taskDelivered === true) ||
+    !!(root?.transaction && ["inner_self", "auto_cards", "story_arc_engine"].includes(root.transaction.owner));
+}
+
+// Per-hook evidence survives state rollback/normalization and a parser clearing
+// its pending owner. The Output wrapper uses it only on an unexpected failure.
+let MCPV62_OUTPUT_PRIVATE = false;
+let MCPV62_DEBUG_TASK_VISIBLE = false;
+
+function MCPV62CachedDebugVisible(root, cached) {
+  if (typeof cached.privateDebugVisible === "boolean") return cached.privateDebugVisible;
+  if (cached.privateDebugEnabled === true) return true;
+  // Earlier saves inferred visibility from a narrower classifier, missing even
+  // valid rename operations. Consult the same bounded parser for old receipts.
+  if (!MCPV62InnerReceiptMatches(root)) return false;
+  const visible = cached.text.replace(/[\u200B-\u200D]+/g, "");
+  return MCPV62LooksLikeInnerOperation(visible) || !!MCPV6ReadInnerThoughtPrefix(visible, true);
+}
+
+function MCPV62InnerDebugDisplayEnabled() {
+  const matchesTitle=card=>{
+    const current=String(card?.title||"").toLowerCase().replace(/[^a-z]/g,"");
+    const target="configureinnerself";
+    if(Math.abs(current.length-target.length)>2)return false;
+    let t=0,c=0,mistakes=0;
+    while(t<target.length&&c<current.length){
+      if(current[c]===target[t]){t++;c++;continue;}
+      if(++mistakes>2)return false;
+      if(current[c+1]===target[t])c++;
+      else if(current[c]===target[t+1])t++;
+      else{t++;c++;}
+    }
+    return mistakes+target.length-t+current.length-c<=2;
+  };
+  const candidates=MCPV5_NATIVE_STORY_CARDS.filter(matchesTitle);
+  // A newly duplicated/renamed configuration has not been reconciled yet.
+  // Never authorize replaying private text from an ambiguous configuration.
+  if(candidates.length!==1||candidates[0].keys!=="play.aidungeon.com/profile/LewdLeah")return false;
+  const card=candidates[0];
+  let enabled=false;
+  // Match Inner Self's own normalized setting names and boolean values. The
+  // canonical card title contains a newline, so its stable key is used here.
+  for(const block of String(card?.entry||"").slice(0,16000).split(/\s*>[\s>]*/)) {
+    if(!block.includes(":"))continue;
+    const pair=block.split(/\s*:[\s:]*/,2).map(value=>value.toLowerCase().replace(/[^a-z]/g,""));
+    if(pair[0]==="enabledebugmodetoseemodeltasks") enabled=["true","t","yes","y","on","enable","enabled"].includes(pair[1]);
+  }
+  return enabled;
+}
+
+function MCPV62WithholdInnerResponse(root,key,filterSignature,disabled,debugDisabled) {
+  MCPV62_OUTPUT_PRIVATE=true;
+  const withheld={text:"\u200B"};
+  state.message=debugDisabled
+    ? "Inner Self withheld a cached debug response because private-thought display is now off. Character memories were retained; continue with a new turn."
+    : disabled
+    ? "Inner Self withheld an already-requested private response after the module was disabled. Character memories were retained; continue with a new turn."
+    : "Inner Self withheld a private retry because the previous response could not be safely replaced. Character memories and player edits were retained; continue with a new turn.";
+  MCPV5RecordDiagnostic(debugDisabled?"inner-debug-replay-withheld":disabled?"inner-disabled-response-withheld":"inner-private-retry-withheld",
+    debugDisabled?"Raw debug cache was not reused after disabling private display.":disabled?"Private generation completed after Inner Self was disabled.":"Same-generation private response had no safe pre-response state.");
+  root.replay ||= {};
+  root.replay.output={key,text:withheld.text,stop:false,filterSignature,administrative:true};
+  return withheld;
+}
+
 function MCPV5Run(tab,incomingText) {
   const original=MCPV5SafeText(incomingText,"\u200B");const started=Date.now();
+  if (tab === "output") {
+    MCPV62_DEBUG_TASK_VISIBLE = false;
+    MCPV62_OUTPUT_PRIVATE = MCPV62PrivateResponseRisk(original);
+  }
   let root=MCPV5Root();
   // The configuration is synchronized before replay checks, so edits still apply.
   const plan=MCPV5SyncControls();root=MCPV5Root();
   const key=MCPV6EventKey(tab,original)+":"+MCPV5PlanSignature(plan,root.settings);
   const cached=root.replay?.[tab];
-  const filterSignature=plan.effective.usc_e ? MCPV5HashString(String(MCPV5_NATIVE_STORY_CARDS.find(c=>c?.keys==="[CONFIG] Banned words")?.entry||"")) : "";
+  const uscConfig = plan.effective.usc_e ? MCPV5_NATIVE_STORY_CARDS.find(MCPV5IsUscConfig) : null;
+  const filterSignature = plan.effective.usc_e ? MCPV5HashString(uscConfig?.entry || "") : "";
+  if (tab !== "input" && root.controlTurn &&
+      Math.abs((info?.actionCount ?? -1) - root.controlTurn.action) <= 1) {
+    const reply = root.controlTurn.reply;
+    // A stopped Context does not receive Output. Consume this command now
+    // so that a subsequent Continue can generate normally.
+    root.controlTurn = null;
+    if (tab === "context") return {text:original, stop:true};
+    return {text:reply};
+  }
   if(cached?.key===key && typeof cached.text==="string") {
+    if (tab === "input" && typeof cached.controlReply === "string") {
+      state.message = cached.controlReply;
+      root.controlTurn = {action:info?.actionCount ?? -1, reply:cached.controlReply};
+    }
+    if(tab==="output" && MCPV62CachedDebugVisible(root,cached) && !MCPV62InnerDebugDisplayEnabled()) {
+      return MCPV62WithholdInnerResponse(root,key,filterSignature,false,true);
+    }
     let replayReconciled=false;
     if(tab==="output" && plan.effective.usc_e && !cached.administrative && cached.filterSignature!==filterSignature){
       if(plan.selected.every(id=>id==="ar"||id==="usc_e")){
@@ -51487,20 +51769,31 @@ function MCPV5Run(tab,incomingText) {
         }
       }
     }
-    if(!replayReconciled)return cached.stop?{text:cached.text,stop:true}:{text:cached.text};
+    if (!replayReconciled) {
+      const text = cached.uscContext ? MCPV5UscContextText(cached.text, uscConfig) : cached.text;
+      return cached.stop ? {text, stop:true} : {text};
+    }
   }
   if(tab==="input") {
-    root.controlTurn=null;root.blockedTask=null;root.retryCheckpoint=null;
+    root.controlTurn=null;root.blockedTask=null;root.retryCheckpoint=null;root.innerThoughtReceipt=null;
+    if((!plan.effective.inner_self || plan.dependencyOnly?.inner_self) && state.InnerSelf) state.InnerSelf.agent="";
     if(state.vars?.awaitingGate && !state.vars.mmsGateId){MCPV6CancelGate("Canceled legacy unbound inventory request; please reissue it.");}
     if(state.vars?.awaitingGate && state.vars.mmsGateId && /^\s*(?:>\s*you\s*)?\//i.test(original)) MCPV6CancelGate("Previous inventory request canceled before new command.");
     const reply=MCPV6ControlCommand(original,root);
-    if(reply!==null){state.message=reply;root.controlTurn={action:info?.actionCount??-1,reply};root.replay ||= {};root.replay.input={key,text:original,stop:false};return {text:original};}
+    if (reply !== null) {
+      state.message = reply;
+      root.controlTurn = {action:info?.actionCount ?? -1, reply};
+      root.replay ||= {};
+      root.replay.input = {key, text:original, stop:false, controlReply:reply};
+      return {text:original};
+    }
     if(plan.selected.length) MCPV6Registry(root,original.slice(0,12000));
     if(!MCPV6MechanicalOutcome(root,plan,original))root.mechanicalRoll=null;
   }
-  if(tab!=="input"&&root.controlTurn && Math.abs((info?.actionCount??-1)-root.controlTurn.action)<=1) {
-    if(tab==="context")return {text:original,stop:true};
-    const reply=root.controlTurn.reply;root.controlTurn=null;return {text:reply};
+  if(tab==="output" && (!plan.effective.inner_self || plan.dependencyOnly?.inner_self) &&
+      (String(state.InnerSelf?.agent||"").trim() || MCPV62InnerReceiptMatches(root)) &&
+      MCPV62LooksLikeInnerOperation(original)) {
+    return MCPV62WithholdInnerResponse(root,key,filterSignature,true);
   }
   if(!plan.selected.length)return {text:original};
   const retryKey=tab==="output"?MCPV6RetryKey(plan,root.settings):"";
@@ -51509,25 +51802,74 @@ function MCPV5Run(tab,incomingText) {
     MCPV6RestoreRetry(root,retryKey,original);
     retryBefore=MCPV6CaptureRetry(root);
   }
+  if(tab==="output" && plan.effective.inner_self && !plan.dependencyOnly?.inner_self &&
+      !root.transaction && !root.actionSchedule?.controlOutput) {
+    const owner=String(state.InnerSelf?.agent||"").trim();
+    if(owner) {
+      root.innerThoughtReceipt={version:1,key:MCPV62InnerResponseKey(),action:info?.actionCount??-1,owner:owner.slice(0,160)};
+      MCPV62_OUTPUT_PRIVATE=true;
+    } else if(MCPV62InnerReceiptMatches(root) && MCPV62LooksLikeInnerOperation(original)) {
+      // The earlier output already committed. Without a verified rollback we
+      // cannot safely apply this replacement or guess a new private operation.
+      // Do not pass its raw text to narrative observers or modify Brain cards.
+      return MCPV62WithholdInnerResponse(root,key,filterSignature,false);
+    }
+  }
   const result=MCPV6RunCore(tab,original);root=MCPV5Root();
   if(tab==="output"&&plan.effective.true_auto_stats){for(const c of MCPV5_NATIVE_STORY_CARDS){if(c&&/ (?:Stats|Talents|Skills|Inventory|Modifiers|Storage)$/.test(String(c.title||""))&&/player/i.test(String(c.type||""))&&typeof c.description==="string"&&c.description.length>9500){const lines=c.description.split("\n");let used=0;const retained=[];for(const l of lines){if(!/^Log \d+\s*\|/.test(l)||used+l.length<8500){retained.push(l);used+=l.length+1;}}c.description=retained.join("\n");}}}
-  if(tab==="context"&&plan.effective.usc_e&&!root.transaction&&!root.actionSchedule?.commandOwner&&!result.stop){
-    const config=MCPV5_NATIVE_STORY_CARDS.find(c=>c?.keys==="[CONFIG] Banned words");
-    if(config){const values=String(config.entry||"").split("\n").filter(l=>l.trim()&&!/^[#{}]/.test(l.trim())).flatMap(l=>l.split(",")).map(v=>v.trim()).filter(v=>v&&v.length<=70).slice(0,8);if(values.length){const block="[Style: avoid these overused phrases when possible: "+values.join("; ")+"]";if(result.text.length+block.length+2<=(Number(info?.maxChars)||Infinity))result.text+="\n\n"+block;}}
-  }
   if(tab==="context"&&root.settings.outcomeMode==="Mechanical"&&root.mechanicalRoll&&Math.abs((info?.actionCount??-1)-root.mechanicalRoll.action)<=1&&!root.transaction&&!root.actionSchedule?.commandOwner) {
     const packet="[MMS outcome: "+root.mechanicalRoll.result+". Narrate the attempted action consistently with this determined outcome.]";
     const fitted=MCPV6FitAtomic(result.text+"\n\n"+packet,result.text);
     if(fitted!==null){result.text=fitted;root.mechanicalRoll.delivered=true;}else{root.mechanicalRoll.delivered=false;MCPV5RecordDiagnostic("mechanical-roll-deferred","No safe context space for outcome instruction.");}
   }
+  if (tab === "context" && plan.effective.slow_burn && !result.stop &&
+      !root.transaction && !root.actionSchedule?.commandOwner && !root.blockedTask &&
+      !state.vars?.awaitingGate) {
+    const markers = state.mcpSlowBurn?.contextMarkers;
+    if (Array.isArray(markers)) {
+      const block = markers.filter(marker => typeof marker === "string" &&
+        marker && !result.text.includes(marker)).join("\n");
+      if (block) {
+        const note = /^(?:\[Author['’]s note:|Author['’]s Note:)/im.exec(result.text);
+        const before = note || /^Recent Story:/im.exec(result.text);
+        const candidate = before
+          ? result.text.slice(0, before.index) + block + "\n\n" + result.text.slice(before.index)
+          : result.text + "\n\n" + block;
+        const fitted = MCPV6FitAtomic(candidate, result.text, info?.maxChars);
+        if (fitted !== null) result.text = fitted;
+        else MCPV5RecordDiagnostic("slow-burn-note-deferred", "Insufficient context space for stage markers.");
+      }
+    }
+  }
   if(tab==="output") {
+    if(root.innerThoughtReceipt && root.innerThoughtReceipt.action===(info?.actionCount??-1) &&
+        state.InnerSelf && !String(state.InnerSelf.agent||"").trim()) {
+      const visible=String(result.text||"").trimStart();
+      root.innerThoughtReceipt.visibleHash=MCPV5HashString(visible);
+      root.innerThoughtReceipt.visibleLength=visible.length;
+    }
     MCPV6Registry(root,result.text.slice(0,12000));
     const run=root.lastRun||{};if(root.sceDeliveredEvent&&!run.transaction&&!run.commandOwner&&Math.abs((info?.actionCount??-1)-root.sceDeliveredEvent.action)<=1)root.sceDeliveredEvent.resolved=true;root.eventJournal=Array.isArray(root.eventJournal)?root.eventJournal:[];
     root.eventJournal.push({key,action:info?.actionCount??-1,type:run.transaction?"task":run.commandOwner&&run.commandOwner!=="stackable_inventory"?"command":"narrative",processed:run.ran||[],deferred:run.skipped||[],evidence:String(result.text).slice(0,1600),input:String(root.actionSchedule?.inputText||"").slice(0,800),inputProcessed:root.actionSchedule?.inputProcessed||[],firewallEnabled:plan.effective.information_firewall===true});root.eventJournal=root.eventJournal.slice(-24);
     if(retryBefore && !run.transaction && (!run.commandOwner || run.commandOwner==="stackable_inventory"))MCPV6CommitRetry(root,retryKey,original,retryBefore);
     else root.retryCheckpoint=null;
   }
-  root.replay ||= {}; if(result.text.length<=50000)root.replay[tab]={key,text:result.text,stop:tab==="context"&&result.stop===true,filterSignature,administrative:!!(root.lastRun?.transaction||root.lastRun?.commandOwner)};
+  // Keep the core context in the cache. A player can edit the USC-E card
+  // between retries, and updating this hint doesn't require running modules again.
+  const uscContext = tab === "context" && plan.effective.usc_e && !root.transaction &&
+    !root.actionSchedule?.commandOwner && !result.stop;
+  root.replay ||= {};
+  if (result.text.length <= 50000) {
+    root.replay[tab] = {
+      key, text: result.text, stop: tab === "context" && result.stop === true,
+      filterSignature, uscContext,
+      administrative: !!(root.lastRun?.transaction || root.lastRun?.commandOwner),
+      privateDebugVisible: tab === "output" && MCPV62_DEBUG_TASK_VISIBLE
+    };
+  } else {
+    delete root.replay[tab];
+  }
+  if (uscContext) result.text = MCPV5UscContextText(result.text, uscConfig);
   if(root.lastRun)root.lastRun.totalMs=Date.now()-started;
   if(tab!=="context")delete result.stop;
   return result;
@@ -51537,5 +51879,5 @@ function MCPV5Run(tab,incomingText) {
 try {
   MCPV5SyncControls();
 } catch (error) {
-  log("MCP V5.6.1 initialization error:", error);
+  log("MCP V5.6.2 initialization error:", error);
 }
