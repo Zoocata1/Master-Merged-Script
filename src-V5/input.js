@@ -1,4 +1,4 @@
-// MASTER SCRIPT V5.6.2 — Input
+// MASTER SCRIPT V5.6.4 — Input
 const modifier = (text) => {
   const original = (
     typeof text === "string" && text.length
@@ -16,7 +16,7 @@ const modifier = (text) => {
     }
     return { text: original };
   } catch (error) {
-    log("MCP V5.6.2 input error:", error);
+    log("MCP V5.6.4 input error:", error);
     return { text: original };
   }
 }
