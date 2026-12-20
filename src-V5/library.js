@@ -1,19 +1,19 @@
 /* ============================================================
-   MASTER SCRIPT V5.6.2 — Compatibility revision 1
+   MASTER SCRIPT V5.6.4 — Broken Mirror and Character Continuity
    - Please Enjoy
    - Zoocata
    ============================================================ */
 
 const MCPV5_VERSION = 5;
 const MCPV5_SCHEMA_VERSION = 4;
-const MCPV5_BUILD_VERSION = "5.6.2";
-const MCPV5_PATCH = "5.6.2-compat.1";
+const MCPV5_BUILD_VERSION = "5.6.4";
+const MCPV5_PATCH = MCPV5_BUILD_VERSION;
 const MCPV5_CARD_KEYS = "__MCP_EXACT_SCRIPT_COLLECTION__";
 const MCPV5_CARD_TITLE = "⚙️ Master Script Control Panel";
 const MCPV5_CARD_TYPE = "_MCP_V5_";
 const MCPV5_CONTROL_ENTRY_LIMIT = 2000;
-const MCPV5_PROFILE_NAMES = {"inner_self":"Inner Self","auto_cards":"Auto-Cards","living_characters":"Living Characters","slow_burn":"Slow Burn","living_meters":"Living Meters","story_card_extension":"Story Card Extension","true_auto_stats":"True Automatic Stats","story_arc_engine":"Story Arc Engine","narrative_governor":"Narrative Governor","stackable_inventory":"Stackable Inventory","realmheart":"RealmHeart","character_continuity":"Character Continuity","ar":"AR","usc_e":"USC-E","dice_roll":"Dice Roll","coin_flip":"Coin Flip","information_firewall":"Information Firewall"};
-const MCPV5_PROFILE_ORDER = ["inner_self","auto_cards","living_characters","slow_burn","living_meters","story_card_extension","true_auto_stats","story_arc_engine","narrative_governor","stackable_inventory","realmheart","character_continuity","ar","usc_e","dice_roll","coin_flip","information_firewall"];
+const MCPV5_PROFILE_NAMES = {"inner_self":"Inner Self","auto_cards":"Auto-Cards","living_characters":"Living Characters","slow_burn":"Slow Burn","living_meters":"Living Meters","story_card_extension":"Story Card Extension","true_auto_stats":"True Automatic Stats","story_arc_engine":"Story Arc Engine","narrative_governor":"Narrative Governor","stackable_inventory":"Stackable Inventory","realmheart":"RealmHeart","character_continuity":"Character Continuity","bm":"Broken Mirror","usc_e":"USC-E","dice_roll":"Dice Roll","coin_flip":"Coin Flip","information_firewall":"Information Firewall"};
+const MCPV5_PROFILE_ORDER = ["inner_self","auto_cards","living_characters","slow_burn","living_meters","story_card_extension","true_auto_stats","story_arc_engine","narrative_governor","stackable_inventory","realmheart","character_continuity","bm","usc_e","dice_roll","coin_flip","information_firewall"];
 
 const MCPV5_INPUT_ORDER = [
   "living_meters", "slow_burn", "inner_self", "auto_cards", "living_characters",
@@ -32,9 +32,30 @@ const MCPV5_OUTPUT_ORDER = [
   "inner_self", "auto_cards", "living_characters",
   "living_meters", "true_auto_stats", "story_arc_engine",
   "narrative_governor", "stackable_inventory", "realmheart",
-  "character_continuity", "ar", "usc_e", "slow_burn",
+  "character_continuity", "bm", "usc_e", "slow_burn",
   "dice_roll", "coin_flip"
 ];
+
+const MCPV5_OUTPUT_FILTERS = ["bm", "usc_e"];
+const MCPV5_BM_TITLE = "Broken Mirror - Phrases";
+const MCPV5_BM_KEY = "__bm_phrase_vault_7c91__";
+const MCPV5_BM_MAX_TURNS = 12;
+let MCPV5_BM_REQUESTED_RETRY = false;
+const MCPV5_BM_RETRY = "This reply looks like a repeat. Use Retry for a new response.";
+
+function MCPV5IsBmConfig(card) {
+  return !!card && (card.keys === MCPV5_BM_KEY || card.title === MCPV5_BM_TITLE);
+}
+
+function MCPV5BmVault() {
+  return MCPV5_NATIVE_STORY_CARDS.find(c => c?.keys === MCPV5_BM_KEY) ||
+    MCPV5_NATIVE_STORY_CARDS.find(c => c?.title === MCPV5_BM_TITLE);
+}
+
+function MCPV5BmHistoryText(item) {
+  const raw = typeof item?.text === "string" && item.text.trim() ? item.text : item?.rawText;
+  return typeof raw === "string" ? raw.slice(-6000).trim() : "";
+}
 
 const MCPV5_INVENTORY_CARD_MODULES = [
   "stackable_inventory", "realmheart"
@@ -110,7 +131,7 @@ const MCPV5_DEFAULT_TIMINGS = {
     slow_burn: 20, living_meters: 50, story_card_extension: 5,
     true_auto_stats: 110, story_arc_engine: 35, narrative_governor: 35,
     stackable_inventory: 90, realmheart: 115,
-    character_continuity: 150, ar: 1, usc_e: 1,
+    character_continuity: 150, bm: 1, usc_e: 1,
     dice_roll: 1, coin_flip: 1, information_firewall: 35
   },
   context: {
@@ -118,7 +139,7 @@ const MCPV5_DEFAULT_TIMINGS = {
     slow_burn: 1, living_meters: 75, story_card_extension: 175,
     true_auto_stats: 100, story_arc_engine: 60, narrative_governor: 55,
     stackable_inventory: 105, realmheart: 135,
-    character_continuity: 220, ar: 1, usc_e: 1,
+    character_continuity: 220, bm: 1, usc_e: 1,
     dice_roll: 1, coin_flip: 1, information_firewall: 35
   },
   output: {
@@ -126,7 +147,7 @@ const MCPV5_DEFAULT_TIMINGS = {
     slow_burn: 25, living_meters: 65, story_card_extension: 5,
     true_auto_stats: 145, story_arc_engine: 75, narrative_governor: 55,
     stackable_inventory: 145, realmheart: 165,
-    character_continuity: 230, ar: 75, usc_e: 35,
+    character_continuity: 230, bm: 75, usc_e: 35,
     dice_roll: 8, coin_flip: 6, information_firewall: 70
   }
 };
@@ -828,6 +849,11 @@ function MCPV5Root() {
   if (!root.enabled || typeof root.enabled !== "object" || Array.isArray(root.enabled)) {
     root.enabled = {};
   }
+  // Preserve the retired filter's on/off preference even if the panel was lost.
+  if (typeof root.enabled.bm !== "boolean" && typeof root.enabled.ar === "boolean") {
+    root.enabled.bm = root.enabled.ar;
+  }
+  delete root.enabled.ar;
   if (!root.settings || typeof root.settings !== "object" || Array.isArray(root.settings)) {
     root.settings = {};
   }
@@ -847,7 +873,9 @@ function MCPV5Root() {
     if (!root.timings[tab] || typeof root.timings[tab] !== "object") {
       root.timings[tab] = {};
     }
+    delete root.timings[tab].ar;
   }
+  if (root.scheduler.heartbeat) delete root.scheduler.heartbeat.ar;
 
   if (
     !root.inventoryLedger ||
@@ -912,7 +940,7 @@ function MCPV5DefaultSettings() {
     hookSafetyMarginMs: 180,
     diagnostics: false,
     outcomeMode: "Cosmetic", resourcePolicy: "Strict", recallMode: "Balanced", cardMode: "Balanced",
-    cleanupMode: "Balanced", pacingProfile: "Balanced", inventoryMode: "Independent"
+    pacingProfile: "Balanced", inventoryMode: "Independent"
   };
 }
 
@@ -1228,9 +1256,9 @@ function MCPV5CanonicalEntry(enabled, settings, plan, status) {
     ["CHARACTERS", ["inner_self","auto_cards","living_characters","character_continuity","slow_burn","information_firewall"]],
     ["WORLD & STORY", ["story_card_extension","story_arc_engine","narrative_governor"]],
     ["GAMEPLAY", ["living_meters","true_auto_stats","stackable_inventory","realmheart"]],
-    ["OUTPUT", ["ar","usc_e","dice_roll","coin_flip"]]
+    ["OUTPUT", ["bm","usc_e","dice_roll","coin_flip"]]
   ];
-  const lines = ["╭── ◈ MASTER SCRIPT ◈ ──╮", "  V5.6.2  •  " + count + "/17 enabled", "╰────────────────────────╯", "Enable All: false", "Disable All: false", "Preset: Custom"];
+  const lines = ["╭── ◈ MASTER SCRIPT ◈ ──╮", "  V5.6.4  •  " + count + "/17 enabled", "╰────────────────────────╯", "Enable All: false", "Disable All: false", "Preset: Custom"];
   for (const [name, ids] of groups) lines.push("", "◆ " + name, ...ids.map(id => MCPV5Name(id) + ": " + (enabled[id] === true)));
   lines.push("", "◆ PERFORMANCE", "Workload Guard: " + settings.workloadGuard, "Hook Budget Milliseconds: " + settings.hookBudgetMs,
     "Hook Safety Margin Milliseconds: " + settings.hookSafetyMarginMs, "Diagnostics: " + settings.diagnostics,
@@ -1272,16 +1300,21 @@ function MCPV5SyncControls() {
 
   for (let i = 0; i < MCPV5_PROFILE_ORDER.length; i++) {
     const id = MCPV5_PROFILE_ORDER[i];
+    let fallback = root.enabled[id] === true;
+    if (id === "bm") {
+      // Prefer an explicit current setting to any legacy line in an old panel.
+      fallback = MCPV5ReadBoolean(entry, "BM", MCPV5ReadBoolean(entry, "AR", fallback));
+    }
     enabled[id] = disableAll
       ? false
       : enableAll
       ? true
-      : MCPV5ReadBoolean(entry, MCPV5_PROFILE_NAMES[id], root.enabled?.[id] === true);
+      : MCPV5ReadBoolean(entry, MCPV5_PROFILE_NAMES[id], fallback);
   }
 
   const defaults = MCPV5DefaultSettings();
   const preset = MCPV5NormalizeChoice(MCPV5ReadString(entry,"Preset","Custom"), ["Custom","Roleplay","RPG","Lightweight","All On","All Off"],"Custom");
-  const presets = {Roleplay:["inner_self","auto_cards","living_characters","character_continuity","slow_burn","information_firewall","story_card_extension","ar","usc_e"], RPG:["character_continuity","story_card_extension","living_meters","true_auto_stats","realmheart","dice_roll","ar"],Lightweight:["story_card_extension","ar","usc_e"],"All On":MCPV5_PROFILE_ORDER,"All Off":[]};
+  const presets = {Roleplay:["inner_self","auto_cards","living_characters","character_continuity","slow_burn","information_firewall","story_card_extension","bm","usc_e"], RPG:["character_continuity","story_card_extension","living_meters","true_auto_stats","realmheart","dice_roll","bm"],Lightweight:["story_card_extension","bm","usc_e"],"All On":MCPV5_PROFILE_ORDER,"All Off":[]};
   if (!enableAll && !disableAll && presets[preset]) for (const id of MCPV5_PROFILE_ORDER) enabled[id]=presets[preset].includes(id);
   const prior = root.settings || {};
   // Old panel settings are deliberately ignored, including stale saved values.
@@ -1320,7 +1353,7 @@ function MCPV5SyncControls() {
   root.enabled = enabled;
   root.settings = settings;
   MCPV6CleanupDisabled(previousEnabled, enabled);
-  const notes = ["MASTER SCRIPT V5.6.2", "Build: " + MCPV5_PATCH, "Set Preset to Roleplay, RPG, Lightweight, All On or All Off; resets to Custom.", "Use /mms help for commands.", "", "LAST HOOK", JSON.stringify(root.lastRun || {}), "", "HEALTH", ...Object.entries(root.scheduler.heartbeat || {}).map(([id,b]) => MCPV5Name(id)+": runs "+b.runs+", deferred "+b.deferrals+", failures "+b.failures), "", "RECENT DIAGNOSTICS", ...(root.diagnostics || []).slice(-8).map(d=>d.kind+": "+d.data)].join("\n").slice(0,9000);
+  const notes = ["MASTER SCRIPT V5.6.4", "Build: " + MCPV5_PATCH, "Set Preset to Roleplay, RPG, Lightweight, All On or All Off; resets to Custom.", "Use /mms help for commands.", "", "LAST HOOK", JSON.stringify(root.lastRun || {}), "", "HEALTH", ...Object.entries(root.scheduler.heartbeat || {}).map(([id,b]) => MCPV5Name(id)+": runs "+b.runs+", deferred "+b.deferrals+", failures "+b.failures), "", "RECENT DIAGNOSTICS", ...(root.diagnostics || []).slice(-8).map(d=>d.kind+": "+d.data)].join("\n").slice(0,9000);
   if (card.description !== notes) card.description = notes;
   root.status = status;
   root.planSummary = MCPV5PlanSummary(plan).slice(0, 16);
@@ -1446,7 +1479,7 @@ function MCPV5HideFromStoryCardExtension(card) {
   // Host/control/private machine cards are never lore-recall candidates.
   if (keys === MCPV5_CARD_KEYS || title === MCPV5_CARD_TITLE) return true;
   if (keys === "%RM%" || title === "⚙️ Living Meters") return true;
-  if (MCPV5IsUscConfig(card)) return true;
+  if (MCPV5IsUscConfig(card) || MCPV5IsBmConfig(card)) return true;
   if (lowerTitle === "gambling hall" && String(card.type || "").toLowerCase() === "realmheart") return true;
   if (
     typeof card.entry === "string" &&
@@ -1950,6 +1983,10 @@ function MCPV5CreateCardSandbox(moduleId) {
     // title. Preserve their intended titles if the runtime leaves them blank.
     const created = actualIndex >= 0 ? actualCards[actualIndex] : returnedRaw;
     visibleCache = null;
+    if (moduleId === "bm" && created && !priorCards.has(created) && created.keys === MCPV5_BM_KEY) {
+      created.title = MCPV5_BM_TITLE;
+      created.description = extra[1];
+    }
     if (created && typeof extra[0] === "string" && extra[0].length && !created.title) created.title = extra[0];
     if (created && typeof extra[1] === "string" && !created.description) created.description = extra[1];
     if (created && !String(created.title || "").trim() &&
@@ -2450,7 +2487,20 @@ function MCPV5ComposeOwnedFrontMemory(baseValue, records, plan) {
       : uniqueAppends.join("\n\n");
   }
 
-  const parts = [external.trim(), lmBlock, ccBlock, sisBlock].filter(Boolean);
+  const ccRecord = records.find(record => record.id === "character_continuity");
+  const ccMemory = ccRecord?.after?.memory?.frontMemory;
+  if (typeof ccMemory === "string" && MCPV5StripKnownOwnedFrontMemory(ccMemory) === external.trim()) {
+    // CC tracked the player's exact Front Memory, including trailing spaces
+    // and line breaks. Reuse it verbatim if the other owners agree.
+    if (MCPV5ExtractOwnedFrontMemoryBlock(ccMemory, MCPV5_LM_FRONT_MEMORY_BEGIN, MCPV5_LM_FRONT_MEMORY_END) === lmBlock &&
+        MCPV5ExtractOwnedFrontMemoryBlock(ccMemory, MCPV5_CC_FRONT_MEMORY_BEGIN, MCPV5_CC_FRONT_MEMORY_END) === ccBlock &&
+        MCPV5ExtractOwnedFrontMemoryBlock(ccMemory, MCPV5_SIS_FRONT_MEMORY_BEGIN, MCPV5_SIS_FRONT_MEMORY_END) === sisBlock) {
+      return {handled, text: ccMemory};
+    }
+    const tracked = state.characterContinuityStableV1?.frontMemoryExternal;
+    if (typeof tracked === "string" && tracked.trim() === external.trim()) external = tracked;
+  }
+  const parts = [external, lmBlock, ccBlock, sisBlock].filter(Boolean);
   return {
     handled,
     text: parts.join("\n\n")
@@ -2683,6 +2733,9 @@ function MCPV5CommitSharedState(base, records, plan) {
       1200,
       false
     );
+  } else if (base.message === MCPV5_BM_RETRY &&
+             records.some(row => row.id === "bm" && !row.after.messageExists)) {
+    delete state.message;
   } else if (base.messageExists) {
     state.message = base.message;
   }
@@ -2819,7 +2872,7 @@ function MCPV5RecordDiagnostic(kind, data) {
   root.diagnostics.push(row);
   root.diagnostics = root.diagnostics.slice(-30);
   if (root.settings && root.settings.diagnostics) {
-    log("MCP V5.6.2", row.kind, row.data);
+    log("MCP V5.6.4", row.kind, row.data);
   }
 }
 
@@ -3251,7 +3304,7 @@ function MCPV5RealmHeartReplyForAction(root, schedule) {
 
 function MCPV5BuildActionSchedule(plan, settings, inputText) {
   const root = MCPV5Root();
-  const eligible = MCPV5EligibleModules(plan).filter(id=>!root.optionalPaused||!["auto_cards","story_card_extension","ar","usc_e"].includes(id));
+  const eligible = MCPV5EligibleModules(plan).filter(id=>!root.optionalPaused||!["auto_cards","story_card_extension","bm","usc_e"].includes(id));
   // RealmHeart advances world time and recurring bills; unlike a lightweight
   // observer it must be scheduled on every ordinary narrative lifecycle.
   const fixedOutput = eligible.filter(id => ["realmheart","living_meters","true_auto_stats","stackable_inventory"].includes(id));
@@ -3273,7 +3326,7 @@ function MCPV5BuildActionSchedule(plan, settings, inputText) {
   }));
   const priority = id => ["living_meters","true_auto_stats","stackable_inventory","realmheart"].includes(id) ? 0 : ["character_continuity","information_firewall","inner_self","living_characters","slow_burn"].includes(id) ? 1 : ["story_arc_engine","narrative_governor","story_card_extension"].includes(id) ? 2 : 3;
   aged.sort((a,b)=>priority(a.id)-priority(b.id)||b.streak-a.streak||a.index-b.index);
-  const isDecoration = id => ["ar", "usc_e", "dice_roll", "coin_flip"].includes(id);
+  const isDecoration = id => ["bm", "usc_e", "dice_roll", "coin_flip"].includes(id);
   const prioritized = aged.filter(row => !isDecoration(row.id))
     .concat(aged.filter(row => isDecoration(row.id))).map(row => row.id);
 
@@ -23832,7 +23885,7 @@ return{handled:false,lines:[]};}
 
 function MCPV5Create_character_continuity() {
 const CHARACTER_CONTINUITY_STABLE_SETTINGS = {
-  VERSION: "v2.02",
+  VERSION: "v2.02 (MMS 5.6.4)",
   OUTER_CHARACTER_LABEL: "Outer",
   INNER_CHARACTER_LABEL: "Inner",
   VIEWS_LABEL: "Views",
@@ -24638,6 +24691,19 @@ function characterContinuityRun(hook, incomingText, filterStory) {
     map.get(key).push(value);
   }
 
+  function addCatalogMatch(map, key, record) {
+    if (!key) return;
+    const current = map.get(key);
+    if (current === undefined) map.set(key, record);
+    else if (Array.isArray(current)) current.push(record);
+    else map.set(key, [current, record]);
+  }
+
+  function catalogMatches(map, key) {
+    const current = map.get(key);
+    return current === undefined ? [] : (Array.isArray(current) ? current.slice() : [current]);
+  }
+
   function currentCardCatalog() {
     if (cardCatalog) return cardCatalog;
     const catalog = {
@@ -24663,20 +24729,20 @@ function characterContinuityRun(hook, incomingText, filterStory) {
       };
       catalog.records.push(record);
       catalog.indexByCard.set(card, index);
-      catalogAppend(catalog.byTitle, record.titleKey, record);
-      catalogAppend(catalog.byRawKey, record.rawKey, record);
-      catalogAppend(catalog.byId, record.id, record);
+      addCatalogMatch(catalog.byTitle, record.titleKey, record);
+      addCatalogMatch(catalog.byRawKey, record.rawKey, record);
+      addCatalogMatch(catalog.byId, record.id, record);
     });
     cardCatalog = catalog;
     return catalog;
   }
 
   function catalogRecordsByTitle(title) {
-    return (currentCardCatalog().byTitle.get(keyOf(title)) || []).slice();
+    return catalogMatches(currentCardCatalog().byTitle, keyOf(title));
   }
 
   function catalogRecordsByRawKey(value) {
-    return (currentCardCatalog().byRawKey.get(textOf(value).trim()) || []).slice();
+    return catalogMatches(currentCardCatalog().byRawKey, textOf(value).trim());
   }
 
   function firstCatalogCard(records) {
@@ -25018,7 +25084,7 @@ function characterContinuityRun(hook, incomingText, filterStory) {
     const direct = catalog.indexByCard.get(card);
     if (Number.isInteger(direct)) return direct;
     const id = card.id === null || card.id === undefined ? "" : textOf(card.id);
-    const idMatches = id ? (catalog.byId.get(id) || []) : [];
+    const idMatches = id ? catalogMatches(catalog.byId, id) : [];
     const candidate = idMatches.length === 1 ? firstCatalogCard(idMatches) : null;
     const match = candidate && exactCardImageKey(candidate) === exactCardImageKey(card)
       ? candidate
@@ -25565,6 +25631,8 @@ function characterContinuityRun(hook, incomingText, filterStory) {
     return [
       "Enabled: " + (settings.DEFAULT_ENABLED !== false),
       "Continuity budget: " + settings.DEFAULT_CONTINUITY_BUDGET,
+      "Assessment mode: Automatic",
+      "Assessment evidence limit: 2",
       "State lifetime: " + settings.DEFAULT_STATE_LIFETIME,
       "Maximum active NPCs: " + settings.DEFAULT_MAX_ACTIVE_NPCS,
       "Dynamic cast: " + (settings.DEFAULT_DYNAMIC_CAST !== false),
@@ -25587,6 +25655,8 @@ function characterContinuityRun(hook, incomingText, filterStory) {
     if (!card) return { card: null, warning: "" };
     const source = entryOf(card);
     const additions = [
+      ["Assessment mode", "Automatic"],
+      ["Assessment evidence limit", "2"],
       ["Relationship pace", settings.DEFAULT_RELATIONSHIP_PACE],
       ["Custom accumulated event value", settings.DEFAULT_CUSTOM_RELATIONSHIP_ACCUMULATED],
       ["Custom direct event value", settings.DEFAULT_CUSTOM_RELATIONSHIP_DIRECT],
@@ -25598,8 +25668,8 @@ function characterContinuityRun(hook, incomingText, filterStory) {
     const entry = [source.trimEnd(), additions.join("\n")].filter(Boolean).join("\n");
     const saved = saveCard(card, entry);
     return saved
-      ? { card: saved, warning: "Added the missing Relationship and Turning Point controls to CC — Settings." }
-      : { card, warning: "The missing Relationship or Turning Point controls could not be added to CC — Settings." };
+      ? { card: saved, warning: "Added the missing assessment, Relationship and Turning Point controls to CC — Settings." }
+      : { card, warning: "The missing assessment, Relationship or Turning Point controls could not be added to CC — Settings." };
   }
 
   function readRuntime() {
@@ -25624,11 +25694,16 @@ function characterContinuityRun(hook, incomingText, filterStory) {
       : (!rawContinuityBudget && card
         ? "Continuity budget was missing and defaulted to " + defaultContinuityBudget + "."
         : ""));
+    const assessmentMode = ["Standard", "Compact", "Micro", "Ultra Compact"].find(mode =>
+      keyOf(mode) === keyOf(extractLine(source, "Assessment mode"))) || "Automatic";
+    const limitText = textOf(extractLine(source, "Assessment evidence limit")).trim();
     const relationshipPace = relationshipPaceSettings(source);
     const turningPointMode = turningPointModeSetting(source);
     return {
       enabled: boolValue(extractLine(source, "Enabled"), settings.DEFAULT_ENABLED !== false),
       continuityBudget,
+      assessmentMode,
+      evidenceLimit: limitText === "1" ? 1 : 2,
       stateLifetime: numberValue(
         extractLine(source, "State lifetime"),
         settings.DEFAULT_STATE_LIFETIME,
@@ -25660,7 +25735,9 @@ function characterContinuityRun(hook, incomingText, filterStory) {
       debug: boolValue(extractLine(source, "Debug"), settings.DEFAULT_DEBUG === true),
       relationshipPace: relationshipPace.pace,
       turningPointMode: turningPointMode.mode,
-      warning: [card ? "" : "The Settings card could not be created.", settingsUpgrade.warning, budgetWarning, relationshipPace.warning, turningPointMode.warning]
+      warning: [card ? "" : "The Settings card could not be created.", settingsUpgrade.warning, budgetWarning,
+        limitText && !/^(?:1|2|Automatic)$/i.test(limitText) ? "Invalid assessment evidence limit. Using 2." : "",
+        relationshipPace.warning, turningPointMode.warning]
         .filter(Boolean).join(" ")
     };
   }
@@ -33628,6 +33705,7 @@ function characterContinuityRun(hook, incomingText, filterStory) {
       evidence: CC.evidence,
       nextEvidenceNumber: CC.nextEvidenceNumber,
       ownerOpportunities: CC.ownerOpportunities,
+      lastSingleSourceByOwner: CC.lastSingleSourceByOwner || {},
       recoveringViews: CC.recoveringViews,
       provenance: CC.provenance,
       operationState: CC.operationState,
@@ -33669,6 +33747,7 @@ function characterContinuityRun(hook, incomingText, filterStory) {
       "activeKeys", "modelActiveKeys", "focusKey", "conversationKey", "evidence", "nextEvidenceNumber",
       "ownerOpportunities", "recoveringViews", "provenance", "operationState", "lastTimeJumpEvidenceId"
     ].forEach(field => { if (snapshot[field] !== undefined) CC[field] = clone(snapshot[field]); });
+    CC.lastSingleSourceByOwner = clone(snapshot.lastSingleSourceByOwner || {});
     if (snapshot.lastGenuineOperation !== undefined) {
       CC.lastGenuineOperation = normalizeLastGenuineOperation(snapshot.lastGenuineOperation);
     }
@@ -34289,6 +34368,12 @@ function characterContinuityRun(hook, incomingText, filterStory) {
     const prepared = Math.max(0, Number(plan.ownerOpportunity) || 0);
     const committed = Math.max(current + 1, prepared);
     CC.ownerOpportunities[owner.key] = committed;
+    if (plan.taskDelivered && plan.operationTaskKind === ASSESSMENT_OPERATION_KIND) {
+      if (!CC.lastSingleSourceByOwner || typeof CC.lastSingleSourceByOwner !== "object") CC.lastSingleSourceByOwner = {};
+      const row = plan.evidenceIds.length === 1 && CC.evidence.find(item => item.id === plan.evidenceIds[0]);
+      if (row) CC.lastSingleSourceByOwner[owner.key] = row.source;
+      else delete CC.lastSingleSourceByOwner[owner.key];
+    }
     plan.opportunityPrepared = true;
     plan.opportunityCounted = true;
     plan.ownerOpportunity = committed;
@@ -36664,6 +36749,14 @@ function characterContinuityRun(hook, incomingText, filterStory) {
     );
   }
 
+  function singleAssessmentSources(owner, pair) {
+    const previous = CC.lastSingleSourceByOwner && CC.lastSingleSourceByOwner[owner.key];
+    if (previous && pair.length === 2 && pair[0].item.source === previous && pair[1].item.source !== previous) {
+      return [pair[1], pair[0]];
+    }
+    return pair;
+  }
+
   function freezeOperationSelection(plan, owner, targets, evidenceCandidates, currentInputId, recent) {
     if (!plan || !owner) return;
     if (plan.operationSelectionFrozen === true) {
@@ -36683,7 +36776,11 @@ function characterContinuityRun(hook, incomingText, filterStory) {
       .filter(candidate => candidate && candidate.item && /^E\d+$/.test(candidate.item.id))
       .filter(candidate => !(candidate.item.assessedNoChangeBy
         && candidate.item.assessedNoChangeBy[owner.key]))
-      .slice(0, Math.max(1, Number(settings.MAX_ASSESSMENT_EVIDENCE_ITEMS) || 1));
+      .slice(0, Math.min(2, Math.max(1, Number(settings.MAX_ASSESSMENT_EVIDENCE_ITEMS) || 1)));
+    if (runtime.evidenceLimit === 1 && reviewable.length > 1) {
+      const single = singleAssessmentSources(owner, reviewable)[0];
+      reviewable.splice(0, reviewable.length, single);
+    }
     const sourceIds = reviewable.map(candidate => candidate.item.id);
     const selected = sourceIds.length ? {
       kind: ASSESSMENT_OPERATION_KIND,
@@ -37365,14 +37462,65 @@ function characterContinuityRun(hook, incomingText, filterStory) {
     }).filter(Boolean);
   }
 
-  function semanticAssessmentTask(owner, targets, evidenceCandidates) {
+  // Only the actual Recent Story in the model's context is an evidence source.
+  // A history fallback, a card excerpt or Front Memory cannot prove visibility.
+  function assessmentReferences(base, candidates) {
+    if (!candidates.length || candidates.length > 2) return null;
+    const section = MCPV64RecentSection(base);
+    if (!section) return null;
+    const lines = section.body.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
+    const recent = canonicalOutput(section.body);
+    const rows = [];
+    let end = lines.length;
+    for (const candidate of candidates) {
+      const item = candidate.item;
+      if (!item || !/^E\d+$/.test(item.id) || item.clipped || !["input","story"].includes(item.source)) return null;
+      const full = canonicalOutput(item.text);
+      if (!full || item.originalChars !== full.length || (item.anchor?.hash && item.anchor.hash !== hashString(full))
+        || /[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]|<\/?[A-Za-z!]|(?:CCO|CC_FRONT_MEMORY)\s*\|/i.test(full)) return null;
+      const pos = recent.indexOf(full);
+      if (pos < 0 || pos !== recent.lastIndexOf(full)) return null;
+
+      // Match whole consecutive passages, newest first. Never infer a boundary
+      // by finding the tail of an entry in the middle of a line.
+      let start = end;
+      let actual = "";
+      while (start && actual.length < full.length) {
+        const line = canonicalOutput(lines[--start]);
+        actual = actual ? line + " " + actual : line;
+      }
+      if (actual !== full) return null;
+      end = start;
+      // Use an unambiguous short cue, derived solely from visible prose.
+      // Never copy a tag or a record delimiter into a system instruction.
+      const safe = full.replace(/^["“‘]/u, "").match(/^(?:> )?[\p{L}\p{N}\p{M} '’.,!?“-]+/u);
+      if (!safe) return null;
+      const words = safe[0].trim().split(" ");
+      let cue = "";
+      for (const word of words) {
+        const next = cue ? cue + " " + word : word;
+        if (next.length > 26) break;
+        cue = next;
+        if (cue.length >= 10 && recent.indexOf(cue) === recent.lastIndexOf(cue)) break;
+      }
+      if (cue.length < 5 || recent.indexOf(cue) !== recent.lastIndexOf(cue)) return null;
+      const label = rows.length ? "prior " : "last ";
+      rows.push(item.id + "[" + assessmentEvidenceCodes(candidate).join("") + "]: "
+        + label + (item.source === "input" ? "input" : "prose") + " “" + cue + "”");
+    }
+    return { rows, span: section.span };
+  }
+
+  function semanticAssessmentTask(owner, targets, evidenceCandidates, tier = "Standard", references = null) {
     const evidence = (Array.isArray(evidenceCandidates) ? evidenceCandidates : [])
       .filter(candidate => candidate && candidate.item && /^E\d+$/.test(candidate.item.id))
       .slice(0, Math.max(1, Number(settings.MAX_ASSESSMENT_EVIDENCE_ITEMS) || 1));
     if (!owner || !evidence.length) return "";
     const evidenceIds = evidence.map(candidate => candidate.item.id);
     const evidenceField = evidenceIds.join(",");
-    const rows = evidence.map(candidate => {
+    const ultra = tier === "Ultra Compact";
+    if (ultra && (!references || references.rows.length !== evidence.length)) return "";
+    const rows = ultra ? references.rows : evidence.map(candidate => {
       const codes = assessmentEvidenceCodes(candidate);
       const snippet = operationEvidenceSnippet(owner, null, "", candidate.item.text, null);
       return candidate.item.id + "[" + codes.join("") + "]: " + snippet;
@@ -37415,6 +37563,44 @@ function characterContinuityRun(hook, incomingText, filterStory) {
       + (choice.handle ? " [portrayal handle " + choice.handle + "]" : "") + " " + choice.title
       + " | current " + choice.progress + " | movements " + choice.modes.join("/")
       + " | " + choice.references.join("; "));
+    if (tier === "Compact" || tier === "Micro" || ultra) {
+      const micro = tier !== "Compact";
+      const has = op => forms.some(form => form.startsWith(op + " "));
+      const tokenMap = new Map();
+      for (const [op, list] of [["S", stateTargets], ["N", nameTargets], ["R", relationshipTargets], ["V", viewTargets]]) {
+        if (!has(op)) continue;
+        const names = list.map(t => t.code + "=" + t.name
+          + (op === "V" && ["buried", "recovering"].includes(t.mode) ? "[" + t.mode + "]" : "")).join(",");
+        tokenMap.set(names, (tokenMap.get(names) || "") + op);
+      }
+      const shortForms = forms.map((line,i) => !i || !micro ? line : line.slice(line.indexOf("("))
+        .replace("EvidenceIDs", "IDs").replace(/AboutCode|SubjectCode|TargetCode/, "Code")
+        .replace("Destination", "Dest").replace("TriggerList","Triggers"));
+      const contract = [
+        "<SYSTEM>",
+        "CC CURRENT ASSESSMENT — FINAL RESPONSE SUFFIX",
+        "CC " + tier + " assessment for " + owner.name,
+        micro ? "Cite IDs in order. K unchanged=all IDs. Ground fields. Avoid ()[]{}|."
+          : "Assess completed evidence only. Choose one supported change, citing one or more supplied IDs in order. Otherwise K with ALL IDs. Use concise grounded values without ()[]{}|.",
+        ultra ? "Recent Story evidence:" : "Evidence:", ...rows,
+        ...Array.from(tokenMap, ([names,ops]) => ops + " codes: " + names),
+        has("S") ? "S 1-3 triggers: " + TRIGGER_CODES.join(",") + ". Situation completed, Thought first person." : "",
+        has("N") ? "N Observed/Adopted/Retired/Rejected/Reactivated/Replace=OldAlias. Use General/None/N codes comma-separated." : "",
+        has("R") ? "R D=direct completed event. " + relationshipDestinations : "",
+        has("V") ? "V " + VIEW_CATEGORIES.join("/") + "/Buried(active)/Recovered(buried). O=direct durable judgment, M=bounded movement." : "",
+        ...(micro ? turningChoices.map(choice => "TP ID=" + choice.id
+          + (choice.handle ? " [" + choice.handle + "]" : "") + " " + choice.title
+          + " | " + choice.progress + " | " + choice.modes.join("/") + " | " + choice.references.join("; ")) : turningRows),
+        !micro && turningRows.length ? "Use TP ID, not handle." : "",
+        "Available record forms:", ...shortForms,
+        "Output order:",
+        micro ? "First line: one completed CCO. Next line: story prose."
+          : "1. Complete exactly one available CCO record as the first nonblank output line.",
+        micro ? "" : "2. Continue with complete story prose from the next line.",
+        "</SYSTEM>"
+      ];
+      return contract.filter(Boolean).join("\n");
+    }
     const rules = [
       "CC CURRENT ASSESSMENT — FINAL RESPONSE SUFFIX",
       "Use this final CC CURRENT ASSESSMENT block as the complete output task for this response.",
@@ -37446,7 +37632,9 @@ function characterContinuityRun(hook, incomingText, filterStory) {
     const assessmentContract = /(?:^|\n)CC CURRENT ASSESSMENT — FINAL RESPONSE SUFFIX\b/i.test(source)
       && /K unchanged:\s*\(CCO\|K\|S\|[^\n]+\|Explanation\)/i.test(source)
       && /Available record forms:\s*[\s\S]*\(CCO\|[KSNRVT]\|/i.test(source)
-      && /Output order:\s*\n1\. Complete exactly one available CCO record as the first nonblank output line\.\s*\n2\. Continue with complete story prose from the next line\./i.test(source);
+      && (/Output order:\s*\n1\. Complete exactly one available CCO record as the first nonblank output line\.\s*\n2\. Continue with complete story prose from the next line\./i.test(source)
+        || (usesMicroFormat(source)
+          && /(?:^|\n)(?:Retry )?Output order:\nFirst line: one completed CCO\. Next line: story prose\.\n<\/SYSTEM>$/i.test(source)));
     if (assessmentContract) return true;
     const legacyCompletionContract = source.includes(
       "Complete this scheduled continuity operation by replacing every capitalized placeholder with a concise completed value;"
@@ -37510,7 +37698,26 @@ function characterContinuityRun(hook, incomingText, filterStory) {
     ].join("\n");
   }
 
-  function operationFrontMemoryInstruction() {
+  function shortAssessmentTier(task) {
+    return (/^<SYSTEM>\nCC CURRENT ASSESSMENT — FINAL RESPONSE SUFFIX\nCC (Compact|Micro|Ultra Compact) assessment for /.exec(textOf(task)) || [])[1] || "";
+  }
+
+  function usesMicroFormat(task) {
+    const tier = shortAssessmentTier(task);
+    return tier === "Micro" || tier === "Ultra Compact";
+  }
+
+  function microAssessmentInstruction() {
+    return "<SYSTEM>\nMandatory CCO first, then story. K if unchanged.\n</SYSTEM>";
+  }
+
+  function shortAssessmentInstruction() {
+    return "<SYSTEM>\nFirst line mandatory: one completed CCO per final assessment, K if unchanged. Then story.\n</SYSTEM>";
+  }
+
+  function operationFrontMemoryInstruction(task = "") {
+    if (usesMicroFormat(task)) return microAssessmentInstruction();
+    if (shortAssessmentTier(task)) return shortAssessmentInstruction();
     return [
       "<SYSTEM>",
       "A Character Continuity operation is mandatory this response.",
@@ -37555,6 +37762,14 @@ function characterContinuityRun(hook, incomingText, filterStory) {
       "Player: " + player.name + " | "
         + [player.subject, player.object, player.possessiveAdjective, player.possessivePronoun, player.reflexive].join("/")
         + " | " + player.agreement
+    ].join("\n");
+  }
+
+  function shortAssessmentPortrayalRules() {
+    return [
+      "NPC follows Outer/Inner independently. Honor input. Player alone chooses words, actions, mind, identity, consent, limits and bonds.",
+      "Use only TP STAGE matching newest CC PORTRAYAL handle and revision, else ignore stages.",
+      "Player: " + player.name + " | " + player.subject + "/" + player.object + " | " + player.agreement
     ].join("\n");
   }
 
@@ -37661,13 +37876,16 @@ function characterContinuityRun(hook, incomingText, filterStory) {
     );
     // The configured continuity budget is the sole script-side total context
     // limit. Operation turns do not impose a second, smaller turn ceiling.
+    const canUseEmergency = appendOnlyContext || (operationCandidateReady
+      && plan.selectedOperationKind === ASSESSMENT_OPERATION_KIND && runtime.assessmentMode !== "Standard");
+
     const continuityTurnBudget = configuredBudget;
     const continuityEffectiveBudget = Math.min(effectiveBudget, continuityTurnBudget);
 
     const composition = (candidateComponents = components, candidateTail = tail, materialize = false) => {
       const prefix = renderPortrayalComponents(candidateComponents);
       const frontInstruction = operationTaskUsesForcedContract(candidateTail)
-        ? operationFrontMemoryInstruction()
+        ? operationFrontMemoryInstruction(candidateTail)
         : "";
       const frontMemory = composedFrontMemory(externalFrontMemory, frontInstruction);
       const fittedTail = [candidateTail, frontMemory].filter(Boolean).join("\n\n");
@@ -37676,12 +37894,14 @@ function characterContinuityRun(hook, incomingText, filterStory) {
         candidateTail,
         ownedFrontMemoryBlock(frontInstruction)
       ].filter(Boolean).join("\n"));
-      if (tokens > continuityTurnBudget) return { ok: false, reason: "continuity turn budget" };
-      if (tokens > continuityEffectiveBudget) return { ok: false, reason: "effective context allowance" };
+      const parts = [base, prefix, fittedTail].filter(Boolean);
+      const chars = parts.reduce((sum,part) => sum + part.length, 0) + Math.max(0, parts.length - 1) * 2;
+      if (tokens > continuityTurnBudget) return { ok: false, tokens, chars, reason: "configured token budget" };
+      if (tokens > continuityEffectiveBudget) return { ok: false, tokens, chars, reason: "combined token budget" };
       const fitted = fitWithoutTrimming(
         base, prefix, fittedTail, maxChars, recentChars, materialize, capacity
       );
-      return fitted.ok ? { ok: true, tokens, fitted } : { ok: false, reason: fitted.reason };
+      return fitted.ok ? { ok: true, tokens, chars, fitted } : { ok: false, tokens, chars, reason: "character capacity" };
     };
     const addGroup = group => {
       const usable = group.filter(component => component.text);
@@ -37808,7 +38028,7 @@ function characterContinuityRun(hook, incomingText, filterStory) {
       const compactFit = completeCompactPair && (operationCandidateReady || appendOnlyContext)
         ? composition(compactCore, tail)
         : { ok: false };
-      const emergencyAnchors = appendOnlyContext ? [
+      const emergencyAnchors = canUseEmergency ? [
         { text: emergencyPortrayalOuterAnchor(focus), type: "outer", ownerKey: focus.key, order: 0 },
         { text: emergencyPortrayalInnerAnchor(focus), type: "inner", ownerKey: focus.key, order: 2 }
       ].filter(component => component.text) : [];
@@ -37816,10 +38036,15 @@ function characterContinuityRun(hook, incomingText, filterStory) {
         { text: emergencyPortrayalRules(), type: "rules", order: -1 }
       ].concat(emergencyAnchors);
       const completeEmergencyPair = emergencyAnchors.length === 2;
-      const emergencyFit = !compactFit.ok && appendOnlyContext && completeEmergencyPair
+      const emergencyFit = !compactFit.ok && canUseEmergency && completeEmergencyPair
         ? composition(emergencyCore, tail)
         : { ok: false };
       if (!compactFit.ok && !emergencyFit.ok) {
+        if (operationCandidateReady && plan.selectedOperationKind === ASSESSMENT_OPERATION_KIND) {
+          const failure = emergencyFit.reason ? emergencyFit : compactFit;
+          CC.last.assessmentChecks.push("Portrayal before assessment | " + (failure.reason || "missing anchors")
+            + " | budget " + continuityEffectiveBudget + " | base chars " + base.length + "/" + maxChars);
+        }
         return {
           ok: false,
           reason: "Neither the full nor a complete compact focused portrayal could fit safely.",
@@ -38215,15 +38440,26 @@ function characterContinuityRun(hook, incomingText, filterStory) {
         }
       }
 
-      if (appendOnlyContext) {
+      if (canUseEmergency) {
         const emergencyPair = [
           { text: emergencyPortrayalOuterAnchor(focus), type: "outer", ownerKey: focus.key, order: 0 },
           { text: emergencyPortrayalInnerAnchor(focus), type: "inner", ownerKey: focus.key, order: 2 }
         ].filter(component => component.text);
+        if (usesMicroFormat(proposedTail)) {
+          // Only the labels change. Retain each emergency field value.
+          for (const component of emergencyPair) {
+            component.text = component.text
+              .replace("'s emergency compact Outer:", " Outer:")
+              .replace("'s emergency compact Inner:", " Inner:")
+              .replace("\nName, age, gender, pronouns: ", "\n")
+              .replace("\nRace/Species: ", "\nSpecies: ")
+              .replace("\nPhysical attributes: ", "\nBuild: ");
+          }
+        }
         const emergencyWorking = working.filter(component => component.type !== "rules" && !(
           component.ownerKey === focus.key && ["outer", "inner"].includes(component.type)
         )).concat(
-          { text: emergencyPortrayalRules(), type: "rules", order: -1 },
+          { text: shortAssessmentTier(proposedTail) ? shortAssessmentPortrayalRules() : emergencyPortrayalRules(), type: "rules", order: -1 },
           ...emergencyPair
         );
         fit = emergencyPair.length === 2
@@ -38255,10 +38491,40 @@ function characterContinuityRun(hook, incomingText, filterStory) {
         normalizedTargetKey(target.key) === normalizedTargetKey(plan.selectedCandidate.targetKey)
       )
     );
+    let verifiedReferences = null;
+    const referenceFailure = (proposedEvidence, retry) => {
+      const ids = proposedEvidence.map(c => c.item.id).join(",");
+      const reason = (retry ? "Retry " : "") + "Ultra Compact " + ids
+        + " | complete, unique evidence unavailable at the end of Recent Story";
+      CC.last.assessmentChecks.push(reason);
+      if (!taskDeferredReason) taskDeferredReason = reason;
+    };
+    const testAssessment = (candidateTail, tier, proposedEvidence, references = null) => {
+      const tokens = estimateTokens(candidateTail);
+      const fit = !operationTaskUsesForcedContract(candidateTail) ? {ok:false,reason:"invalid assessment contract"}
+        : tokens > operationTaskTokenBudget ? {ok:false,reason:"task token budget"}
+        : fitOperationByEvictingOptionalContext(candidateTail);
+      const measurement = tier + " " + proposedEvidence.map(c => c.item.id).join(",")
+        + " | task " + tokens + "/" + operationTaskTokenBudget
+        + (fit.tokens == null ? "" : " | total " + fit.tokens + "/" + continuityEffectiveBudget)
+        + (fit.chars == null ? "" : " | chars " + fit.chars + "/" + (maxChars || "unknown"))
+        + " | " + (fit.ok ? "fits" : fit.reason);
+      CC.last.assessmentChecks.push(measurement);
+      if (!fit.ok) {
+        taskDeferredReason = "Assessment deferred: " + measurement;
+        return false;
+      }
+      selectedEvidence = proposedEvidence;
+      tail = candidateTail;
+      verifiedReferences = references;
+      taskDeferredReason = "";
+      taskDelivered = true;
+      return true;
+    };
     if (plan.opportunity && !CC.recoveryPending && selectedOperationKind && retryTaskText) {
       const retryEvidence = operationEvidence.slice();
       const retryWithinTaskBudget = estimateTokens(retryTaskText) <= operationTaskTokenBudget;
-      if (!retryWithinTaskBudget) {
+      if (!retryWithinTaskBudget && selectedOperationKind !== ASSESSMENT_OPERATION_KIND) {
         taskDeferredReason = "The frozen Retry task exceeded the operation task budget.";
       } else if (!targets.length) {
         taskDeferredReason = "No legal target was available for the frozen Retry operation kind.";
@@ -38266,6 +38532,20 @@ function characterContinuityRun(hook, incomingText, filterStory) {
         taskDeferredReason = "The frozen Retry operation target was unavailable in the legal target map.";
       } else if (!retryEvidence.length || requiredEvidence.length !== selectedSourceIds.length) {
         taskDeferredReason = "The frozen Retry evidence is no longer available or eligible under the current rules.";
+      } else if (selectedOperationKind === ASSESSMENT_OPERATION_KIND) {
+        const tier = shortAssessmentTier(retryTaskText) || "Standard";
+        const refs = tier === "Ultra Compact" ? assessmentReferences(base, retryEvidence) : null;
+        // A frozen Retry is authorized only by the very same ordered IDs and
+        // anchors. Re-evaluate visibility even if the previous Context fit.
+        if (tier === "Ultra Compact" && (!refs
+          || !retryTaskText.includes("\nRecent Story evidence:\n" + refs.rows.join("\n") + "\n")
+          || !retryTaskText.includes("(CCO|K|S|" + retryEvidence.map(c => c.item.id).join(",") + "|Explanation)")
+          || (plan.selectedEvidenceSignature && plan.selectedEvidenceSignature !==
+            operationEvidenceSignature(plan.selectedCandidate, retryEvidence.map(c => c.item))))) {
+          referenceFailure(retryEvidence, true);
+        } else {
+          testAssessment(retryTaskText, "Retry " + tier, retryEvidence, refs);
+        }
       } else {
         const fit = fitOperationByEvictingOptionalContext(retryTaskText);
         if (fit.ok) {
@@ -38279,30 +38559,35 @@ function characterContinuityRun(hook, incomingText, filterStory) {
     } else if (plan.opportunity && !CC.recoveryPending && selectedOperationKind
       && operationEvidence.length && targets.length && selectedTargetAvailable
       && requiredEvidence.length === selectedSourceIds.length) {
-      let proposedEvidence = requiredEvidence.length ? requiredEvidence : [operationEvidence[0]];
-      let proposedTail = selectedOperationKind === ASSESSMENT_OPERATION_KIND
-        ? semanticAssessmentTask(focus, targets, proposedEvidence)
-        : operationTaskForKind(
+      const proposedEvidence = requiredEvidence.length ? requiredEvidence : [operationEvidence[0]];
+      if (selectedOperationKind === ASSESSMENT_OPERATION_KIND) {
+        // Select the batch once. A smaller budget changes presentation only.
+        // An explicit one-item setting applies to fresh selections upstream.
+        const tiers = runtime.assessmentMode === "Automatic"
+          ? ["Standard", "Compact", "Micro", "Ultra Compact"] : [runtime.assessmentMode];
+        for (const tier of tiers) {
+          const refs = tier === "Ultra Compact" ? assessmentReferences(base, proposedEvidence) : null;
+          if (tier === "Ultra Compact" && !refs) {
+            referenceFailure(proposedEvidence, false);
+            break;
+          }
+          const task = semanticAssessmentTask(focus, targets, proposedEvidence, tier, refs);
+          if (testAssessment(task, tier, proposedEvidence, refs)) break;
+        }
+      } else {
+        const proposedTail = operationTaskForKind(
           selectedOperationKind, focus, targets, proposedEvidence, plan.inputEvidenceId || "", recent,
           plan.relationshipPace || runtime.relationshipPace, plan.selectedCandidate
         );
-      const completeTaskAvailable = !!textOf(proposedTail).trim();
-      const taskWithinBudget = completeTaskAvailable
-        && estimateTokens(proposedTail) <= operationTaskTokenBudget;
-      const fit = taskWithinBudget
-        ? fitOperationByEvictingOptionalContext(proposedTail)
-        : { ok: false, reason: "operation task budget" };
-      if (fit.ok && taskWithinBudget) {
-        selectedEvidence = proposedEvidence;
-        tail = proposedTail;
-        taskDelivered = true;
-      } else taskDeferredReason = completeTaskAvailable
-        ? "The complete " + (selectedOperationKind === ASSESSMENT_OPERATION_KIND
-          ? "semantic assessment"
-          : "operation-specific") + " packet did not fit safely."
-        : (selectedOperationKind === ASSESSMENT_OPERATION_KIND
-          ? "No complete semantic assessment contract could be constructed from the supplied mechanics."
-          : "The selected candidate no longer matched an explicit scripted operation template.");
+        const fit = textOf(proposedTail).trim() && estimateTokens(proposedTail) <= operationTaskTokenBudget
+          ? fitOperationByEvictingOptionalContext(proposedTail)
+          : { ok: false, reason: "operation task budget or missing template" };
+        if (fit.ok) {
+          selectedEvidence = proposedEvidence;
+          tail = proposedTail;
+          taskDelivered = true;
+        } else taskDeferredReason = "Operation packet deferred: " + fit.reason;
+      }
     } else if (plan.opportunity && !CC.recoveryPending && !selectedOperationKind) {
       taskDeferredReason = "No unreviewed completed evidence remained eligible for semantic assessment.";
     } else if (plan.opportunity && !CC.recoveryPending && selectedOperationKind && !targets.length) {
@@ -38316,6 +38601,9 @@ function characterContinuityRun(hook, incomingText, filterStory) {
       taskDeferredReason = "No eligible completed evidence was available for the frozen operation kind.";
     }
 
+    if (selectedOperationKind === ASSESSMENT_OPERATION_KIND && taskDeferredReason && !CC.last.assessmentChecks.length) {
+      CC.last.assessmentChecks.push(taskDeferredReason);
+    }
     modelActive.filter(character => character.key !== focus.key).forEach(character => {
       const stateBlock = temporaryStateLine(character);
       if (stateBlock && !addGroup([{ text: stateBlock, type: "state", ownerKey: character.key, order: 3 }])) {
@@ -38465,7 +38753,9 @@ function characterContinuityRun(hook, incomingText, filterStory) {
       turningPointsTokens: byType("turningPoints") + byType("turningPointAuthority"),
       viewsTokens: byType("views"),
       experiencesTokens: byType("experiences"),
+      verifiedReferences,
       evidenceTokens: taskDelivered ? estimateTokens(
+        verifiedReferences ? verifiedReferences.rows.join("\n") :
         selectedOperationKind === ASSESSMENT_OPERATION_KIND
           ? selectedEvidence.map(candidate => candidate.item.id + "["
             + assessmentEvidenceCodes(candidate).join("") + "]: "
@@ -38477,7 +38767,7 @@ function characterContinuityRun(hook, incomingText, filterStory) {
       ) : 0,
       taskTokens: estimateTokens(tail),
       taskText: taskDelivered ? tail : "",
-      frontTaskText: taskDelivered ? operationFrontMemoryInstruction() : "",
+      frontTaskText: taskDelivered ? operationFrontMemoryInstruction(tail) : "",
       taskKind: taskDelivered ? selectedOperationKind : "",
       operationEvidenceSignature: taskDelivered && plan.selectedCandidate
         ? operationEvidenceSignature(plan.selectedCandidate, selectedEvidence.map(candidate => candidate.item))
@@ -38779,6 +39069,7 @@ function characterContinuityRun(hook, incomingText, filterStory) {
     const packets = [];
     if (plan && Array.isArray(plan.modelActiveKeys) && plan.modelActiveKeys.length) {
       packets.push(portrayalRules());
+      if (shortAssessmentTier(plan.operationTaskText)) packets.push(shortAssessmentPortrayalRules(), shortAssessmentInstruction());
     }
     if (plan && plan.task === "recovery") packets.push(recoveryTask());
     if (plan && textOf(plan.operationTaskText).trim()) packets.push(plan.operationTaskText);
@@ -38959,6 +39250,8 @@ function characterContinuityRun(hook, incomingText, filterStory) {
         recoveryTask(),
         operationFrontMemoryInstruction(),
         currentStoryResponseTask(),
+        shortAssessmentInstruction(),
+        microAssessmentInstruction(),
         currentOperationAuthorityLines().join("\n")
       ].flatMap(block => textOf(block).split("\n"))
         .map(controlPresentationText)
@@ -42832,6 +43125,7 @@ function characterContinuityRun(hook, incomingText, filterStory) {
   }
 
   function resetLastForContext() {
+    CC.last.assessmentChecks = [];
     Object.assign(CC.last, {
       warning: "", error: "", rulesTokens: 0, outerTokens: 0, innerTokens: 0, stateTokens: 0,
       namesTokens: 0, relationshipsTokens: 0, turningPointsTokens: 0, viewsTokens: 0, experiencesTokens: 0, evidenceTokens: 0, taskTokens: 0,
@@ -42858,6 +43152,7 @@ function characterContinuityRun(hook, incomingText, filterStory) {
       return frontMemory.commit(instructionText, preparedContext);
     };
     if (!frontMemory.ok) {
+      CC.last.assessmentChecks.push("Front Memory suffix mismatch before assessment");
       CC.last.context = "Front Memory suffix could not be identified safely; Character Continuity made no context change.";
       CC.last.error = "The current state.memory.frontMemory value was not found as the actual context suffix.";
       return originalText;
@@ -43136,7 +43431,9 @@ function characterContinuityRun(hook, incomingText, filterStory) {
       };
     });
     plan.sourcePacket = attempt.taskDelivered ? freshSourcePacket : [];
-    plan.sourcePacketText = attempt.taskDelivered
+    plan.sourcePacketText = attempt.verifiedReferences && attempt.taskDelivered
+      ? attempt.verifiedReferences.rows.join("\n")
+      : attempt.taskDelivered
       ? ((plan.retry || plan.pendingOperationRetry) && textOf(plan.retrySourcePacketText)
         ? textOf(plan.retrySourcePacketText)
         : (attempt.taskKind === ASSESSMENT_OPERATION_KIND
@@ -43157,6 +43454,18 @@ function characterContinuityRun(hook, incomingText, filterStory) {
     plan.activeKeys = active.map(character => character.key);
     plan.modelActiveKeys = attempt.modelActive.map(character => character.key);
     plan.recentStory = recent;
+    // The host may still choose an exclusive task or defer this contribution.
+    // Retain the exact original retry until the final Context confirms delivery.
+    if (attempt.taskDelivered) {
+      const start = committedFrontMemory.text.lastIndexOf(plan.operationTaskText);
+      MCPV64PreparedCC = {
+        task: plan.operationTaskText,
+        storySpan: attempt.verifiedReferences?.span || "",
+        suffix: committedFrontMemory.text.slice(start),
+        front: committedFrontMemory.frontMemory,
+        pending: plan.pendingOperationRetry ? CC.pendingOperationRetry : null
+      };
+    }
     if (plan.pendingOperationRetry && attempt.taskDelivered) {
       CC.pendingOperationRetry = blankPendingOperationRetry();
     }
@@ -44496,6 +44805,8 @@ function characterContinuityRun(hook, incomingText, filterStory) {
       "Last cast progress: " + CC.last.cast,
       "Continuity budget configured / effective / used / headroom: " + runtime.continuityBudget + " / " + CC.last.effectiveBudget + " / " + CC.last.injectedTokens + " / " + CC.last.headroomTokens,
       "Portrayal packet: " + (CC.last.portrayalTier || "none"),
+      "Assessment mode / evidence limit: " + runtime.assessmentMode + " / " + runtime.evidenceLimit,
+      ...(Array.isArray(CC.last.assessmentChecks) ? CC.last.assessmentChecks.slice(-1) : []),
       "Append capacity base/max chars: " + CC.last.contextBaseChars + "/" + CC.last.contextMaxChars
         + " | context-modifier overflow unavailable; returned text is capped at max chars",
       "Maintenance " + hook + ": " + maintenanceSessionSummary(),
@@ -44638,6 +44949,8 @@ function characterContinuityRun(hook, incomingText, filterStory) {
       "Version: " + settings.VERSION
     ];
     const priorityDebugRows = [
+      "Assessment mode: Automatic, Standard, Compact, Micro or Ultra Compact. Assessment evidence limit: 2 (default) or 1.",
+      ...(Array.isArray(CC.last.assessmentChecks) ? CC.last.assessmentChecks : []),
       "Error: " + (CC.last.error || "None"),
       "CCO parse: " + CC.last.protocol,
       "Current pass: " + currentPassStatus(),
@@ -44675,6 +44988,31 @@ function characterContinuityRun(hook, incomingText, filterStory) {
       writeStatusCard();
     } catch (ignored) {
       // State may be too damaged to report through; passing the text through still matters.
+    }
+    return finish(originalText);
+  }
+
+  if (hook === "deferContextOperation") {
+    const plan = CC.currentPlan;
+    const reason = MCPV64PreparedCC?.invalidEvidence
+      ? "Ultra Compact deferred because another module changed the referenced Recent Story."
+      : "The final Context could not deliver the complete CC operation alongside the other scheduled instructions.";
+    if (plan && MCPV64PreparedCC) {
+      if (Array.isArray(CC.last.assessmentChecks)) CC.last.assessmentChecks.push(reason);
+      if (MCPV64PreparedCC.pending) CC.pendingOperationRetry = MCPV64PreparedCC.pending;
+      Object.assign(plan, {
+        task: "none", taskDelivered: false, operationTaskText: "", operationTaskKind: "",
+        operationTaskTokens: 0, sourcePacket: [], sourcePacketText: "", sourcePacketTokens: 0,
+        evidenceIds: [], evidenceEligibility: {}, targets: []
+      });
+      Object.assign(CC.last, {
+        task: "none", owner: "", taskTokens: 0, evidenceTokens: 0, sourcePacketTokens: 0,
+        suppliedEvidence: [], suppliedSources: [], suppliedTargets: [],
+        gracefulFallback: true, context: reason, warning: reason
+      });
+      clearOwnedFrontMemoryState();
+      recordGenuineContextPlan(plan, reason);
+      writeStatusCard();
     }
     return finish(originalText);
   }
@@ -44732,6 +45070,9 @@ function characterContinuityRun(hook, incomingText, filterStory) {
 
   function run(tab, filterStory) {
     const currentText = MCPV5SafeText(globalThis.text, "\u200B");
+    if (tab === "deferContextOperation") {
+      return { text: CharacterContinuity("deferContextOperation", currentText) };
+    }
     if (tab === "input") {
       return { text: CharacterContinuity("input", currentText) };
     }
@@ -47931,959 +48272,1359 @@ function StoryCardExtensionContext(text) {
   return { run };
 }
 
-function MCPV5Create_ar() {
+// Broken Mirror | by Zoocata
+function MCPV5Create_bm() {
   const modifier = (text) => {
-    const original = (typeof text === "string" && text.length) ? text : "…"
-
-    try {
-      const CFG = {
-        recentActions: 6,
-        maxReferenceChars: 3200,
-        maxReferences: 18,
-        maxProcessChars: 18000,
-        debug: MCPV5Root().settings.diagnostics===true
-      }
-
-      if (original.length > CFG.maxProcessChars) {
-        return { text: original }
-      }
-
-      const ABBREVIATIONS = new Set([
-        "mr", "mrs", "ms", "dr", "prof", "sr", "jr", "st",
-        "vs", "etc", "fig", "no", "dept", "inc", "ltd", "co",
-        "mt", "gen", "rep", "sen", "gov", "capt", "cmdr",
-        "lt", "col", "sgt"
-      ])
-
-      const STOP_WORDS = new Set([
-        "a", "an", "and", "are", "as", "at", "be", "been", "being",
-        "but", "by", "can", "could", "did", "do", "does", "doing",
-        "for", "from", "had", "has", "have", "having", "he", "her",
-        "hers", "him", "his", "how", "i", "if", "in", "into", "is",
-        "it", "its", "me", "my", "of", "on", "or", "our", "ours",
-        "she", "so", "some", "than", "that", "the", "their", "them",
-        "then", "there", "these", "they", "this", "those", "to", "too",
-        "up", "us", "was", "we", "were", "what", "when", "where",
-        "which", "who", "why", "will", "with", "would", "you", "your",
-        "yours", "am", "im", "i'm", "youre", "you're", "we're",
-        "theyre", "they're", "thats", "that's", "dont", "don't",
-        "doesnt", "doesn't", "didnt", "didn't", "cant", "can't",
-        "couldnt", "couldn't", "wouldnt", "wouldn't", "wont", "won't",
-        "just", "really", "very", "now", "still", "already", "even",
-        "get", "gets", "got", "getting", "say", "says", "said",
-        "tell", "tells", "told"
-      ])
-
-      const isAbbreviationPeriod = (s, index) => {
-        if (
-          index > 0 &&
-          index + 1 < s.length &&
-          /\d/.test(s[index - 1]) &&
-          /\d/.test(s[index + 1])
-        ) {
-          return true
-        }
-
-        const before = s.slice(0, index)
-        const wordMatch = before.match(/([A-Za-z]+)$/)
-
-        if (wordMatch) {
-          const word = wordMatch[1]
-
-          if (ABBREVIATIONS.has(word.toLowerCase())) {
-            return true
-          }
-
-          if (
-            word.length === 1 &&
-            /[A-Z]/.test(word) &&
-            /\s+[A-Za-z]/.test(s.slice(index + 1, index + 10))
-          ) {
-            return true
-          }
-        }
-
-        const initials = s.slice(Math.max(0, index - 10), index + 1)
-
-        if (
-          /(?:\b[A-Za-z]\.){2,}$/.test(initials) &&
-          /\s+[A-Za-z]/.test(s.slice(index + 1, index + 10))
-        ) {
-          return true
-        }
-
-        return false
-      }
-
-      const splitSentenceSpans = (value) => {
-        const s = String(value || "")
-        const spans = []
-        let start = 0
-        let i = 0
-
-        while (i < s.length) {
-          const ch = s[i]
-
-          if (ch !== "." && ch !== "!" && ch !== "?") {
-            i++
-            continue
-          }
-
-          // Only the final dot of an ellipsis can be a boundary.
-          if (ch === "." && s[i + 1] === ".") {
-            i++
-            continue
-          }
-
-          if (ch === "." && isAbbreviationPeriod(s, i)) {
-            i++
-            continue
-          }
-
-          let end = i + 1
-
-          while (end < s.length && /[.!?]/.test(s[end])) {
-            end++
-          }
-
-          // Keep closing quotation marks attached to the sentence.
-          while (
-            end < s.length &&
-            (
-              s[end] === "\"" ||
-              s[end] === "”" ||
-              s[end] === "'" ||
-              s[end] === "’" ||
-              s[end] === ")" ||
-              s[end] === "]"
-            )
-          ) {
-            end++
-          }
-
-          if (end < s.length && !/\s/.test(s[end])) {
-            i = end
-            continue
-          }
-
-          const raw = s.slice(start, end)
-
-          if (raw.trim()) {
-            spans.push({
-              start,
-              end,
-              text: raw.trim()
-            })
-          }
-
-          start = end
-          i = end
-        }
-
-        return spans
-      }
-
-      // Conservative Slack-style exact previous-Continue overlap cleanup.
-      const trimLeadingExactOverlap = (previousText, outputText) => {
-        if (!previousText || !outputText) {
-          return { text: outputText, removed: 0 }
-        }
-
-        const prev = splitSentenceSpans(previousText)
-        const next = splitSentenceSpans(outputText)
-
-        if (!prev.length || !next.length) {
-          return { text: outputText, removed: 0 }
-        }
-
-        const maxK = Math.min(prev.length, next.length)
-
-        for (let k = maxK; k >= 1; k--) {
-          let matches = true
-
-          for (let i = 0; i < k; i++) {
-            if (next[i].text !== prev[prev.length - k + i].text) {
-              matches = false
-              break
-            }
-          }
-
-          if (!matches) continue
-
-          const remaining = outputText
-            .slice(next[k - 1].end)
-            .replace(/^\s+/, "")
-
-          // Exact-overlap layer alone will not empty the action.
-          if (!remaining.trim()) {
-            return { text: outputText, removed: 0 }
-          }
-
-          return { text: remaining, removed: k }
-        }
-
-        return { text: outputText, removed: 0 }
-      }
-
-      const canonical = (value) => {
-        let s = String(value || "")
-          .toLowerCase()
-          .replace(/[’‘]/g, "'")
-          .replace(/[“”]/g, "\"")
-
-        // Small equivalence groups for common paraphrase transformations.
-        s = s
-          .replace(
-            /\b(?:finds?\s+out|found\s+out|finding\s+out)\b/g,
-            "discover"
-          )
-          .replace(
-            /\b(?:uncovers?|uncovered|uncovering|discovers?|discovered|discovering)\b/g,
-            "discover"
-          )
-          .replace(
-            /\b(?:loss|lost|losing|loses)\b/g,
-            "lose"
-          )
-          .replace(
-            /\b(?:exiles?|exiled|exiling|banishes?|banished|banishing)\b/g,
-            "exile"
-          )
-          .replace(
-            /\b(?:leaves?|leaving|left|departs?|departed|departing)\b/g,
-            "leave"
-          )
-          .replace(
-            /\b(?:sorry|apologies|apology|apologizes?|apologized|apologizing)\b/g,
-            "apology"
-          )
-          .replace(/\b(?:cash|funds)\b/g, "money")
-          .replace(/\b(?:job|profession)\b/g, "career")
-
-        return s
-          .replace(/[^a-z0-9']+/g, " ")
-          .replace(/\s+/g, " ")
-          .trim()
-      }
-
-      const stem = (token) => {
-        let t = token
-
-        if (t.endsWith("'s") && t.length > 3) {
-          t = t.slice(0, -2)
-        }
-
-        if (t.length > 6 && t.endsWith("ingly")) {
-          return t.slice(0, -5)
-        }
-
-        if (t.length > 6 && t.endsWith("ing")) {
-          return t.slice(0, -3)
-        }
-
-        if (t.length > 5 && t.endsWith("ied")) {
-          return t.slice(0, -3) + "y"
-        }
-
-        if (t.length > 5 && t.endsWith("ed")) {
-          return t.slice(0, -2)
-        }
-
-        if (t.length > 5 && t.endsWith("ies")) {
-          return t.slice(0, -3) + "y"
-        }
-
-        if (
-          t.length > 4 &&
-          t.endsWith("s") &&
-          !t.endsWith("ss")
-        ) {
-          return t.slice(0, -1)
-        }
-
-        return t
-      }
-
-      const contentTokens = (value) => {
-        const norm = canonical(value)
-
-        if (!norm) return []
-
-        const out = []
-        const seen = new Set()
-
-        for (const raw of norm.split(" ")) {
-          if (!raw || STOP_WORDS.has(raw)) continue
-
-          const token = stem(raw)
-
-          if (
-            !token ||
-            token.length < 2 ||
-            STOP_WORDS.has(token) ||
-            seen.has(token)
-          ) {
-            continue
-          }
-
-          seen.add(token)
-          out.push(token)
-        }
-
-        return out
-      }
-
-      const tokenWeight = (token) => {
-        if (token.length >= 9) return 2.2
-        if (token.length >= 7) return 1.8
-        if (token.length >= 5) return 1.4
-        return 1
-      }
-
-      const stripAcknowledgement = (value) => {
-        return String(value || "")
-          .trim()
-          .replace(
-            /^(?:(?:yes|yeah|yep|exactly|absolutely|obviously|indeed|no kidding|fair enough|true enough|you're right|you are right|that's right|that is right|you speak the truth|i know|of course)\b[\s,;:!.\-—]*)+/i,
-            ""
-          )
-          .trim()
-      }
-
-      const containsWholePhrase = (large, small) => {
-        if (!large || !small) return false
-        return (" " + large + " ").includes(" " + small + " ")
-      }
-
-      const splitQuotedSegments = (value) => {
-        const s = String(value || "")
-        const segments = []
-
-        let buffer = ""
-        let inQuote = false
-        let open = ""
-        let close = ""
-
-        const push = (kind) => {
-          segments.push({
-            kind,
-            text: buffer,
-            open: kind === "quote" ? open : "",
-            close: kind === "quote" ? close : "",
-            pieces: []
-          })
-
-          buffer = ""
-        }
-
-        for (let i = 0; i < s.length; i++) {
-          const ch = s[i]
-
-          if (!inQuote && (ch === "\"" || ch === "“")) {
-            if (buffer) push("prose")
-
-            inQuote = true
-            open = ch
-            close = ch === "“" ? "”" : "\""
-            continue
-          }
-
-          if (inQuote && ch === close) {
-            push("quote")
-
-            inQuote = false
-            open = ""
-            close = ""
-            continue
-          }
-
-          buffer += ch
-        }
-
-        if (buffer) {
-          if (inQuote) {
-            segments.push({
-              kind: "quote",
-              text: buffer,
-              open,
-              close: "",
-              pieces: []
-            })
-          } else {
-            push("prose")
-          }
-        }
-
-        return segments
-      }
-
-      const references = []
-
-      const addReference = (value) => {
-        const raw = String(value || "").trim()
-
-        if (!raw) return
-
-        const norm = canonical(raw)
-        const tokens = contentTokens(raw)
-
-        if (!norm || !tokens.length) return
-
-        for (const ref of references) {
-          if (ref.norm === norm) return
-        }
-
-        references.push({
-          raw,
-          norm,
-          tokens
-        })
-
-        if (references.length > CFG.maxReferences) {
-          references.shift()
-        }
-      }
-
-      /*
-       * Semantic anti-mirroring uses recent player-authored material.
-       * Previous AI Continue text is handled separately by exact overlap.
-       */
-      const playerTypes = new Set([
-        "start",
-        "do",
-        "say",
-        "story",
-        "see"
-      ])
-
-      const recentHistory = Array.isArray(history)
-        ? history.slice(-CFG.recentActions)
-        : []
-
-      for (const action of recentHistory) {
-        if (
-          !action ||
-          typeof action.text !== "string" ||
-          !playerTypes.has(action.type)
-        ) {
-          continue
-        }
-
-        const raw = action.text.slice(-CFG.maxReferenceChars)
-
-        addReference(raw)
-
-        const quoted = splitQuotedSegments(raw)
-
-        for (const segment of quoted) {
-          if (
-            segment.kind === "quote" &&
-            segment.text.trim()
-          ) {
-            addReference(segment.text)
-          }
-        }
-      }
-
-      const compareCandidate = (candidate, isQuote) => {
-        const raw = String(candidate || "").trim()
-
-        if (!raw) {
-          return {
-            remove: false,
-            shortLift: false
-          }
-        }
-
-        const stripped = stripAcknowledgement(raw)
-        const acknowledgementRemoved = stripped !== raw
-        const core = stripped || raw
-
-        const norm = canonical(core)
-        const rawNorm = canonical(raw)
-        const tokens = contentTokens(core)
-
-        const wordCount = rawNorm
-          ? rawNorm.split(" ").length
-          : 0
-
-        if (!norm || !tokens.length) {
-          return {
-            remove: false,
-            shortLift: false
-          }
-        }
-
-        let shortLift = false
-
-        for (const ref of references) {
-          // Exact recent dialogue reuse.
-          if (norm === ref.norm) {
-            return {
-              remove: true,
-              shortLift: false
-            }
-          }
-
-          /*
-           * "Money?"
-           * "I'm sorry?"
-           * "Cute."
-           *
-           * A short lifted fragment is marked first. It becomes a hard
-           * removal when coupled to repetition narration such as
-           * "she echoes" or "he repeated the word".
-           */
-          if (
-            isQuote &&
-            wordCount <= 4 &&
-            containsWholePhrase(ref.norm, norm)
-          ) {
-            shortLift = true
-          }
-
-          const refSet = new Set(ref.tokens)
-
-          let shared = 0
-          let sharedWeight = 0
-          let candidateWeight = 0
-
-          for (const token of tokens) {
-            const weight = tokenWeight(token)
-
-            candidateWeight += weight
-
-            if (refSet.has(token)) {
-              shared++
-              sharedWeight += weight
-            }
-          }
-
-          if (!shared || !candidateWeight) continue
-
-          const coverage = sharedWeight / candidateWeight
-
-          // Large fact inventory.
-          if (
-            shared >= 4 &&
-            coverage >= 0.50
-          ) {
-            return {
-              remove: true,
-              shortLift
-            }
-          }
-
-          // Concentrated paraphrase.
-          if (
-            shared >= 3 &&
-            coverage >= 0.68
-          ) {
-            return {
-              remove: true,
-              shortLift
-            }
-          }
-
-          // Short near-restatement.
-          if (
-            tokens.length <= 6 &&
-            shared >= 2 &&
-            coverage >= (MCPV5Root().settings.cleanupMode==="Aggressive"?0.75:0.82)
-          ) {
-            return {
-              remove: true,
-              shortLift
-            }
-          }
-
-          /*
-           * Catches:
-           * "No kidding that's a lot."
-           *
-           * after:
-           * "That's a lot of money."
-           */
-          if (
-            acknowledgementRemoved &&
-            tokens.length <= 3 &&
-            shared >= 1 &&
-            coverage >= 0.95
-          ) {
-            return {
-              remove: true,
-              shortLift
-            }
-          }
-        }
-
-        return {
-          remove: false,
-          shortLift
-        }
-      }
-
-      const splitPieces = (value) => {
-        const s = String(value || "")
-        const spans = splitSentenceSpans(s)
-
-        if (!spans.length) {
-          return [{
-            raw: s,
-            fullSentence: false,
-            removed: false,
-            shortLift: false,
-            semanticEcho: false
-          }]
-        }
-
-        const pieces = []
-        let cursor = 0
-
-        for (const span of spans) {
-          if (span.start > cursor) {
-            pieces.push({
-              raw: s.slice(cursor, span.start),
-              fullSentence: false,
-              removed: false,
-              shortLift: false,
-              semanticEcho: false
-            })
-          }
-
-          pieces.push({
-            raw: s.slice(span.start, span.end),
-            fullSentence: true,
-            removed: false,
-            shortLift: false,
-            semanticEcho: false
-          })
-
-          cursor = span.end
-        }
-
-        if (cursor < s.length) {
-          pieces.push({
-            raw: s.slice(cursor),
-            fullSentence: false,
-            removed: false,
-            shortLift: false,
-            semanticEcho: false
-          })
-        }
-
-        return pieces
-      }
-
-      const isMetaEchoProse = (value) => {
-        const s = String(value || "").trim()
-
-        if (!s) return false
-
-        if (
-          /\b(?:repeat(?:s|ed|ing)?|echo(?:es|ed|ing)?|parrot(?:s|ed|ing)?|mimic(?:s|ked|king)?|recite(?:s|d|ing)?)\b/i.test(s)
-        ) {
-          return true
-        }
-
-        if (
-          /\b(?:say|says|said|ask|asks|asked|whisper|whispers|whispered|murmur|murmurs|murmured)\s+(?:it\s+)?again\b/i.test(s)
-        ) {
-          return true
-        }
-
-        if (
-          /\b(?:taste|tastes|tasted|tasting|savor|savors|savored|savoring|test|tests|tested|testing|roll|rolls|rolled|rolling|turn|turns|turned|turning)\b[^.!?]{0,55}\b(?:word|words|phrase)\b/i.test(s)
-        ) {
-          return true
-        }
-
-        if (
-          /\b(?:word|words|phrase)\b[^.!?]{0,55}\b(?:tongue|mouth|lips)\b/i.test(s)
-        ) {
-          return true
-        }
-
-        return false
-      }
-
-      // ------------------------------------------------------------
-      // Layer 1: exact previous-Continue sentence overlap
-      // ------------------------------------------------------------
-
-      let working = original
-      let exactRemoved = 0
-
-      if (Array.isArray(history) && !/["“”]/.test(original)) {
-        for (let i = history.length - 1; i >= 0; i--) {
-          const action = history[i]
-
-          if (
-            action &&
-            action.type === "continue" &&
-            typeof action.text === "string" &&
-            action.text.trim()
-          ) {
-            const exact = trimLeadingExactOverlap(
-              action.text,
-              working
-            )
-
-            working = exact.text
-            exactRemoved = exact.removed
-            break
-          }
-        }
-      }
-
-      // ------------------------------------------------------------
-      // Layers 2-4: dialogue lifts, paraphrases, fact inventories
-      // ------------------------------------------------------------
-
-      if(MCPV5Root().settings.cleanupMode==="Conservative")return {text:working.trim()?working:original};
-      const segments = splitQuotedSegments(working)
-
-      let semanticRemoved = 0
-      let metaRemoved = 0
-
-      for (const segment of segments) {
-        segment.pieces = splitPieces(segment.text)
-        if (segment.kind === "quote") continue
-
-        for (const piece of segment.pieces) {
-          const candidate = piece.raw.trim()
-
-          if (!candidate) continue
-
-          /*
-           * Quoted fragments may be incomplete sentences:
-           * "Money,"
-           *
-           * Prose is semantic-filtered only when it is a full sentence.
-           * This prevents accidental deletion of useful partial narration.
-           */
-          if (
-            segment.kind !== "quote" &&
-            !piece.fullSentence
-          ) {
-            continue
-          }
-
-          const result = compareCandidate(
-            candidate,
-            segment.kind === "quote"
-          )
-
-          piece.shortLift = result.shortLift
-
-          if (result.remove) {
-            piece.removed = true
-            piece.semanticEcho = true
-            semanticRemoved++
-          }
-        }
-      }
-
-      const firstActivePiece = (segment) => {
-        if (!segment) return null
-
-        for (const piece of segment.pieces) {
-          if (
-            !piece.removed &&
-            piece.raw.trim()
-          ) {
-            return piece
-          }
-        }
-
-        return null
-      }
-
-      const lastActivePiece = (segment) => {
-        if (!segment) return null
-
-        for (
-          let i = segment.pieces.length - 1;
-          i >= 0;
-          i--
-        ) {
-          const piece = segment.pieces[i]
-
-          if (
-            !piece.removed &&
-            piece.raw.trim()
-          ) {
-            return piece
-          }
-        }
-
-        return null
-      }
-
-      const quoteNeedsMetaCleanup = (segment) => {
-        if (
-          !segment ||
-          segment.kind !== "quote"
-        ) {
-          return false
-        }
-
-        let removedEcho = false
-        let shortLift = false
-
-        for (const piece of segment.pieces) {
-          if (piece.semanticEcho) {
-            removedEcho = true
-          }
-
-          if (
-            !piece.removed &&
-            piece.shortLift
-          ) {
-            shortLift = true
-          }
-        }
-
-        return removedEcho || shortLift
-      }
-
-      // ------------------------------------------------------------
-      // Layer 3: remove "he repeated the word" independently
-      // from the genuinely new sentence that follows it.
-      // ------------------------------------------------------------
-
-      for (let i = 0; i < segments.length; i++) {
-        const segment = segments[i]
-
-        if (
-          segment.kind !== "quote" ||
-          !quoteNeedsMetaCleanup(segment)
-        ) {
-          continue
-        }
-
-        const previous =
-          i > 0 &&
-          segments[i - 1].kind === "prose"
-            ? lastActivePiece(segments[i - 1])
-            : null
-
-        const next =
-          i + 1 < segments.length &&
-          segments[i + 1].kind === "prose"
-            ? firstActivePiece(segments[i + 1])
-            : null
-
-        let linkedMetaRemoved = false
-
-        if (
-          previous &&
-          isMetaEchoProse(previous.raw)
-        ) {
-          previous.removed = true
-          metaRemoved++
-          linkedMetaRemoved = true
-        }
-
-        if (
-          next &&
-          isMetaEchoProse(next.raw)
-        ) {
-          next.removed = true
-          metaRemoved++
-          linkedMetaRemoved = true
-        }
-
-        /*
-         * A one-word/short lifted quote is only forced out when
-         * the surrounding prose confirms it is an echo construction.
-         */
-        if (linkedMetaRemoved) {
-          for (const piece of segment.pieces) {
-            if (
-              !piece.removed &&
-              piece.shortLift
-            ) {
-              piece.removed = true
-              semanticRemoved++
-            }
-          }
-        }
-      }
-
-      // ------------------------------------------------------------
-      // Reconstruction
-      // ------------------------------------------------------------
-
-      let filtered = ""
-
-      for (const segment of segments) {
-        const kept = segment.pieces
-          .filter((piece) => !piece.removed)
-          .map((piece) => piece.raw)
-          .join("")
-
-        if (!kept.trim() && segment.kind === "quote") continue
-
-        if (segment.kind === "quote") {
-          filtered +=
-            segment.open +
-            kept.trim() +
-            segment.close
-        } else {
-          filtered += kept
-        }
-      }
-
-      filtered = filtered
-        .replace(/[ \t]{2,}/g, " ")
-        .replace(/[ \t]+\n/g, "\n")
-        .replace(/\n[ \t]+/g, "\n")
-        .replace(/\s+([,;:.!?])/g, "$1")
-        .replace(/\n{3,}/g, "\n\n")
-        .replace(/^[,;:]+\s*/, "")
-        .trim()
-
-      // Output hook must never return empty text.
-      if (!filtered) filtered = "…";
-
-      if (
-        CFG.debug &&
-        (exactRemoved || semanticRemoved || metaRemoved)
-      ) {
-        log(
-          "anti-echo:",
-          "exact=" + exactRemoved,
-          "semantic=" + semanticRemoved,
-          "meta=" + metaRemoved
-        )
-      }
-
-      return { text: filtered }
-    } catch (e) {
-      log("anti-echo output error:", e)
-      return { text: original }
+    // BEGIN TRIGGERS. Edit these lists in this tab. Use lower case for phrases.
+    const T = {
+      // Whole sentences. Add your own in quotes. A final period is optional.
+      exact: [
+        "you do just that", "you do exactly that", "you do as you said you would",
+        "your words are repeated back to you", "your question is repeated back to you",
+        "your words echo back at you", "your words echo back to you"
+      ],
+      // Optional. Each phrase here removes its entire sentence, even with new details.
+      contains: [],
+      // Match a whole normalized sentence. Keep the ^ and $ anchors.
+      whole: [
+        /^your (?:last |own |final )?words (?:hang|hung|linger|lingered|echo|echoed|ring|rang) (?:in the air(?: between you)?|in the silence|in the stillness|between you(?: both| two)?|in the space between you)(?: for a (?:brief |long )?moment)?$/,
+        /^your (?:question|statement|request|answer|confession|declaration|voice) (?:hangs|hung|lingers|lingered|echoes|echoed|rings|rang) (?:in the air(?: between you)?|in the silence|between you(?: both| two)?|in the space between you)(?: for a (?:brief |long )?moment)?$/,
+        /^(?:the (?:weight|echo) of )?your (?:last |own )?words (?:hangs?|hung|lingers?|lingered|settles?|settled) (?:heavy |heavily )?(?:in the air|between you(?: both| two)?)$/,
+        /^(?!(?:no|nobody|none|nothing|neither|don't|never|not|cannot|won't|can't) )(?:(?:the|captain|lady|sir|doctor|professor|officer|lord|master|queen|king) )?[\w'-]+ (?:repeats?|repeated|echoes|echo|echoed|parrots?|parroted|reiterates?|reiterated) (?:back )?your (?:very |own |last |exact )?(?:words|question|request|statement|phrase|sentence|answer)(?: back)?(?: to you| at you| verbatim| word for word)?$/,
+        /^(?!(?:no|nobody|none|nothing|neither|don't|never|not|cannot|won't|can't) )(?:(?:the|captain|lady|sir|doctor|professor|officer|lord|master|queen|king) )?[\w'-]+ (?:repeats?|repeated|echoes|echoed|parrots?|parroted) (?:exactly )?what you(?:'ve| have)? (?:just )?said(?: back to you| verbatim| word for word)?$/
+      ],
+
+      // A short quoted noun followed by a retelling, sometimes across a reaction.
+      fragmentRecaps: true,
+      // Check short questions inside quotes. Set false to keep one-word callbacks.
+      shortEchoes: true,
+      // Complete I-to-you statements in a quote followed by a fresh reply.
+      mirroredStatements: true,
+      // Player turns available for linked dialogue. Set 1 for the latest turn only.
+      dialogueLookback: 8,
+      // Preserve a reaction after "she echoes, ..." in the same tense.
+      echoActions: [
+        "shaking shakes shook", "tilting tilts tilted", "blinking blinks blinked",
+        "staring stares stared", "laughing laughs laughed", "smiling smiles smiled",
+        "grinning grins grinned", "sighing sighs sighed", "nodding nods nodded",
+        "frowning frowns frowned", "leaning leans leaned", "looking looks looked",
+        "raising raises raised", "lifting lifts lifted", "taking takes took",
+        "turning turns turned", "stepping steps stepped", "opening opens opened",
+        "pointing points pointed", "pausing pauses paused", "scoffing scoffs scoffed",
+        "chuckling chuckles chuckled", "glancing glances glanced", "biting bites bit"
+      ],
+      // Standalone lines explicitly about repeating the player's speech.
+      echoDescriptions: [
+        "the same words come back to you", "your own words come back to you",
+        "your words are echoed back to you", "your words are parroted back to you",
+        "your own words are repeated back to you", "your own words are echoed back at you",
+        "your question is echoed back to you", "your words are repeated verbatim"
+      ],
+      // These markers require matching story content. None is a standalone ban.
+      // Minimum words for a question copied from part of a longer speech. 0 disables it.
+      questionFragmentWords: 3,
+      recap: [
+        "to recap", "as a recap", "recap", "quick recap", "to summarize", "to summarise",
+        "in summary", "in short", "in brief", "so far", "thus far", "up to this point",
+        "so far in the story", "the story so far", "previously", "to sum up", "in other words",
+        "as you said", "as you just said", "as you mentioned", "as you explained",
+        "as stated earlier", "as described earlier", "as previously mentioned",
+        "to put it another way", "in a nutshell", "to recap what happened", "to sum it all up",
+        "to put it simply", "as you just explained", "as you just mentioned", "as you put it",
+        "to review", "by your own account", "to summarize what happened", "in essence"
+      ],
+      dialogueOpeners: [
+        "so you're saying", "so you are saying", "so you're telling me", "so you are telling me",
+        "you're saying", "you are saying", "you're telling me", "you are telling me",
+        "what you're saying is", "what you are saying is", "what you mean is",
+        "if i understand you correctly", "if i heard you right", "if i'm hearing you right",
+        "let me get this straight", "in other words", "so you mean", "you mean",
+        "you just said", "you said", "so", "wait",
+        "what i hear you saying is", "what i'm hearing is", "i hear you saying",
+        "i'm hearing", "it's my understanding", "as i hear it", "if i understand you right",
+        "if i understand correctly", "if i'm understanding you correctly", "if i heard you correctly",
+        "if i'm hearing you correctly", "it sounds to me like", "it sounds like you're saying",
+        "sounds like you're saying", "are you saying", "are you telling me", "do you mean",
+        "let me see if i understand", "let me make sure i've got this right", "let me get this right",
+        "you mean to tell me", "you are trying to tell me", "are you trying to tell me",
+        "what i'm getting is", "if i have this right", "if i've got this right",
+        "if i'm following you", "if i follow you correctly", "let me see if i've got this right",
+        "let me make sure i understand", "let me see if i got this straight", "just to be clear",
+        "just to clarify", "just so we're clear", "correct me if i'm wrong", "let me guess",
+        "basically", "essentially", "hold on", "wait a second", "to be clear"
+      ],
+      dialogueTails: [
+        "you say", "you said", "you ask", "you say so", "is that it", "is that right",
+        "is that what you're saying", "did you say", "was it", "huh", "eh", "hm", "hmm",
+        "am i right", "is that correct", "did i get that right", "did i understand that correctly",
+        "is that what you meant", "have i got that right",
+        "right", "correct", "is that so", "did i hear you right", "if i heard you right",
+        "is that what you mean", "is that about right", "do i have that right", "you mean"
+      ],
+      echoTags: [
+        "repeat", "repeats", "repeated", "echo", "echoes", "echoed", "parrot", "parrots",
+        "parroted", "mimic", "mimics", "mimicked", "reiterate", "reiterates", "reiterated",
+        "recite", "recites", "recited", "restate", "restates", "restated",
+        "rephrase", "rephrases", "rephrased", "paraphrase", "paraphrases", "paraphrased",
+        "summarize", "summarizes", "summarized", "summarise", "summarises", "summarised",
+        "mirror", "mirrors", "mirrored"
+      ],
+      speechTags: [
+        "say", "says", "said", "ask", "asks", "asked", "reply", "replies", "replied",
+        "whisper", "whispers", "whispered", "murmur", "murmurs", "murmured",
+        "shout", "shouts", "shouted", "answer", "answers", "answered", "state", "states",
+        "stated", "declare", "declares", "declared", "mutter", "mutters", "muttered",
+        "respond", "responds", "responded", "add", "adds", "added", "explain", "explains", "explained",
+        "muse", "muses", "mused", "drawl", "drawls", "drawled", "remark", "remarks", "remarked",
+        "inquire", "inquires", "inquired", "tease", "teases", "teased"
+      ],
+      reports: ["say", "said", "tell", "told", "explain", "explained", "state", "stated",
+        "mention", "mentioned", "inform", "informed", "announce", "announced", "declare", "declared",
+        "admit", "admitted", "reply", "replied", "repeat", "repeated", "ask", "asked"],
+      introductions: ["as soon as", "the moment", "the instant", "the second", "the minute",
+        "right after", "just after", "immediately after", "right as", "now that", "just as",
+        "after", "when", "once", "as"],
+      // Only compare these substitutions at the beginning of an action.
+      actionAlternatives: [
+        "close|shut", "raise|lift", "place|put", "enter|step into|walk into",
+        "leave|exit", "look at|gaze at", "search for|look for",
+        "sit down|take a seat", "stand up|rise to your feet|get to your feet", "turn around|turn round",
+        "pick up|collect", "return to|go back to", "walk toward|walk towards",
+        "put down|set down", "head toward|head towards", "turn toward|turn towards",
+        "look toward|look towards", "lean toward|lean towards"
+      ],
+      // Phrases in one row compare alike inside a matched speech frame.
+      speechAlternatives: [
+        "looking for|searching for", "want to|would like to",
+        "speak with|speak to|talk with|talk to", "go back to|return to",
+        "need to|have to|gotta", "look for|search for", "find out|learn",
+        "going to|gonna", "afraid of|scared of|terrified of", "want to|wanna",
+        "on my own|by myself", "on your own|by yourself"
+      ],
+      // Equivalent gestures, e.g. "gave a slow nod" and "nodded slowly".
+      gestures: ["nod nods nodded", "shrug shrugs shrugged", "smile smiles smiled",
+        "sigh sighs sighed", "laugh laughs laughed", "chuckle chuckles chuckled",
+        "grin grins grinned", "wink winks winked", "wave waves waved"],
+      manners: ["slow", "quick", "slight", "soft", "quiet", "nervous", "faint", "brief"],
+      // Regular past/participle forms are generated from these verbs.
+      regular: [
+        "accept", "approach", "arrive", "ask", "call", "check", "close", "cross", "enter",
+        "explain", "finish", "fold", "follow", "hand", "head", "inspect", "jump",
+        "kick", "kiss", "knock", "laugh", "lean", "lift", "listen", "lock", "look", "lower",
+        "move", "offer", "open", "pass", "place", "point", "pour", "pull", "push", "raise",
+        "reach", "reply", "return", "search", "shout", "smile", "start", "stare",
+        "talk", "touch", "turn", "unfold", "unlock", "walk", "watch", "wait", "whisper", "exit", "gaze", "mark", "unroll",
+        "dress", "collect", "change", "shift", "part", "groan", "travel", "glance",
+        "remove", "refuse", "cover", "sign", "clear", "circle"
+      ],
+      // Base, past, participle if different, then -ing. Keep each group together.
+      irregular: [
+        "begin began begun beginning", "bring brought bringing", "buy bought buying",
+        "catch caught catching", "come came coming", "do did done doing", "draw drew drawn drawing",
+        "drink drank drunk drinking", "drop dropped dropping", "eat ate eaten eating",
+        "find found finding", "get got gotten getting", "give gave given giving", "go went gone going",
+        "grab grabbed grabbing", "hear heard hearing", "hide hid hidden hiding",
+        "hold held holding", "keep kept keeping", "kneel knelt kneeled kneeling", "leave left leaving",
+        "make made making", "meet met meeting", "nod nodded nodding", "pay paid paying", "pick picked picking",
+        "put putting", "read reading", "run ran running", "say said saying", "see saw seen seeing",
+        "send sent sending", "set setting", "shake shook shaken shaking", "show showed shown showing",
+        "shut shutting", "sit sat sitting", "slide slid sliding", "speak spoke spoken speaking",
+        "stand stood standing", "step stepped stepping", "stop stopped stopping", "take took taken taking",
+        "tell told telling", "throw threw thrown throwing", "write wrote written writing",
+        "slip slipped slipping", "rise rose risen rising", "break broke broken breaking",
+        "tuck tucked tucking", "lay laid laying", "light lit lighted lighting",
+        "ring rang rung ringing", "know knew known knowing", "sell sold selling",
+        "fall fell fallen falling", "wear wore worn wearing", "bend bent bending"
+      ]
     }
+    // END TRIGGERS
+
+    MCPV5_BM_REQUESTED_RETRY = false
+    const retry = MCPV5_BM_RETRY
+    const notice = typeof state === "object" && state ? state : {}
+    if (notice.message === retry) delete notice.message
+    if (!text.trim()) return { text }
+
+    const normalize = s => s.trim().replace(/^>\s*/, "").toLowerCase()
+      .replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/\s+/g, " ")
+    const key = s => normalize(s).replace(/^(\*{1,2}|_)(.+)\1$/, "$2").replace(/\.$/, "")
+    const count = s => s.split(" ").length
+    const exact = new Set(T.exact.concat(T.echoDescriptions).map(key))
+    const contains = T.contains.map(normalize).filter(Boolean)
+    const fixedRules = T.whole.length
+    // BEGIN BM STORY CARD
+    {
+      const title = MCPV5_BM_TITLE, token = MCPV5_BM_KEY
+      const card = MCPV5BmVault()
+      if (card) {
+        // Notes are the source of truth. Rebuild local rules on every reply.
+        const phrases = new Set(), sentences = new Set()
+        const saved = typeof card.description === "string" ? card.description : ""
+        for (let line of saved.split(/\r\n?|\n/)) {
+          line = line.trim()
+          if (!line || line.startsWith("#")) continue
+          const full = line.startsWith("=")
+          const s = normalize(full ? line.slice(1) : line).replace(/[.!?…]+$/, "").trim()
+          if (!s) continue
+          // Escape all metacharacters. Players enter literal text only.
+          const literal = s.replace(/[.*+?^$(){}|[\]\\]/g, "\\$&")
+          if (full) sentences.add(literal)
+          else phrases.add(literal)
+        }
+        if (phrases.size) {
+          const edge = "[^\\p{L}\\p{N}_]"
+          T.whole.push(new RegExp("(?:^|" + edge + ")(?:" + [...phrases].join("|") + ")(?=$|" + edge + ")", "u"))
+        }
+        if (sentences.size) T.whole.push(new RegExp("^(?:" + [...sentences].join("|") + ")[.!?…]*$"))
+      } else if (MCPV5_NATIVE_STORY_CARDS.length < 5000 && typeof addStoryCard === "function") {
+        const face = "🔸━━━  𝐁𝐑𝐎𝐊𝐄𝐍  ━━━🔸\n⠀⢀⠀⠀⠀⠀⠀⠀⠀⡴⠛⢦⠀⠀⠀⠀⠀⠀⠀⡀\n⠀⢺⠂⠀⠀⣀⣤⢴⣾⣷⠿⣾⣿⡧⣤⣀⠀⠀⠐⡗\n⢷⡄⠀⠀⢰⣏⡾⡝⠊⠀⣰⠋⠑⠫⣷⣹⡆⠀⠀⢀⡾\n⠸⡯⣒⢄⣾⣿⣝⠀⣀⣾⣷⣶⣂⢠⢻⣿⣷⡠⣒⢵⠇\n⠀⠻⣕⡳⢸⡿⣟⡍⠀⢀⡼⠁⠀⢡⣻⢿⡇⢞⣪⠟\n⠀⠀⠨⡝⠆⠻⣝⢮⣢⡟⠁⢀⢔⡵⣫⠟⠰⢫⠅\n⠀⠀⠀⠈⠒⢄⣈⠳⣝⢿⣖⡵⣫⠞⣁⡠⠒⠁\n⠀⠀⠀⣰⡀⠀⠀⠉⠉⢧⠏⣼⠋⠉⠀⠀⢀⣆\n⠀⠀⠀⠘⠀⠀⠀⠀⠀⠈⠿⠃⠀⠀⠀⠀⠀⠃\n🔸━━━  𝐌𝐈𝐑𝐑𝐎𝐑  ━━━🔸"
+        const notes = "# 💠 ECHO VAULT\n# 1. Type one phrase per line below the arrow.\n# 2. Save the card.\n#\n# Remove any sentence containing these words\n#    the weight of your words\n#\n# Use = only to match a whole sentence\n#    =The weight of your words sinks in.\n#\n# ◆ Type below without the # ↓\n"
+        try {
+          addStoryCard(token, face, "custom", title, notes)
+        } catch (e) {
+          if (typeof log === "function") log("Broken Mirror could not create its phrase card. Built-in filters remain active.")
+        }
+      }
+    }
+    // END BM STORY CARD
+    const echoTags = new Set(T.echoTags)
+    const vault = T.whole.slice(fixedRules)
+    const vaultHit = s => vault.some(re => re.test(s))
+    const speechTags = new Set(T.speechTags.concat(T.echoTags))
+    const verbs = new Map(), past = new Map()
+    const actionAliases = new Map()
+    const gestures = new Map()
+    for (const row of T.gestures) {
+      const forms = row.split(" ")
+      forms.forEach((v,i) => gestures.set(v, [forms[0],i === 2]))
+    }
+    function gesture(k) {
+      if (k.length > 100) return ""
+      const m = k.match(/^([a-z'-]+(?: [a-z'-]+){0,2}?) (?:(give|gives|gave) a (?:([a-z]+) )?([a-z]+)|([a-z]+)(?: ([a-z]+)ly)?)$/)
+      if (!m) return ""
+      const g = gestures.get(m[4] || m[5])
+      const manner = m[3] || m[6] || ""
+      if (!g || (manner && !T.manners.includes(manner))) return ""
+      return [m[1], m[2] ? m[2] === "gave" : g[1], manner, g[0]].join("|")
+    }
+    for (const row of T.actionAlternatives) {
+      const forms = row.split("|")
+      for (const form of forms) actionAliases.set(form, forms[0])
+    }
+    for (const base of T.regular) {
+      const ending = /[^aeiou]y$/.test(base) ? base.slice(0, -1) + "ied" : base.replace(/e$/, "") + "ed"
+      past.set(base, ending)
+      for (const form of [base, ending, base.replace(/e$/, "") + "ing"]) verbs.set(form, base)
+    }
+    for (const row of T.irregular) {
+      const forms = row.split(" ")
+      past.set(forms[0], forms[1].endsWith("ing") ? forms[0] : forms[1])
+      for (const form of forms) verbs.set(form, forms[0])
+    }
+
+    // Keep a quote, its attribution, and parenthetical phrases in one unit.
+    function split(source) {
+      const parts = []
+      const gaps = /\s+/g
+      let start = 0, wordStart = 0, quote = "", depth = 0, gap
+      while ((gap = gaps.exec(source))) {
+        const word = source.slice(wordStart, gap.index)
+        wordStart = gaps.lastIndex
+        for (let i = 0; i < word.length; i++) {
+          const ch = word[i]
+          if (quote) {
+            if (ch === quote && !(/['’]/.test(ch) && /\w/.test(word[i + 1] || ""))) quote = ""
+          } else if (/["“]/.test(ch)) quote = ch === "“" ? "”" : '"'
+          else if (i === 0 && /['‘]/.test(ch)) quote = ch === "‘" ? "’" : "'"
+          else if (ch === "(" || ch === "[") depth++
+          else if ((ch === ")" || ch === "]") && depth) depth--
+        }
+        if (quote || depth) continue
+        // A lower-case attribution on the next line belongs to the quotation.
+        if (gap[0].includes("\n") && /["”’']$/.test(word)) {
+          const tag = source.slice(wordStart, wordStart + 65).match(/^(?:he|she|they) (?:(?:quietly|softly|slowly) )?([a-z]+)(?=[.,!?]|$)/)
+          if (tag && speechTags.has(tag[1])) continue
+        }
+        if (!gap[0].includes("\n")) {
+          if (!/[.!?…]["”’')\]*_]*$/.test(word)) continue
+          if (/^(?:Mr|Mrs|Ms|Dr|Prof|St|Jr|Sr|[A-Z])\.$/i.test(word)) continue
+          if (/["”’']$/.test(word)) {
+            const next = source.slice(wordStart, wordStart + 80)
+            const head = next.split(/[.!?\n]/, 1)[0]
+            const newQuote = /^(?:["“‘']|[^"“]+[,:] ["“‘'])/.test(head)
+            const tag = head.toLowerCase().split(/\s+/, 4).some(w => speechTags.has(w.replace(/,$/, "")))
+            const ownSentence = /^(?:She|He|They) (?:says?|said|repeats?|repeated|speaks?|spoke) (?:the|that|his|her|their) (?:name|word|phrase) (?:like|as|with|in)\b/.test(next)
+            const separate = /^(?:(?:His|Her|Their|Your|My|Its) (?:\w+ ){0,2}(?:voice|words?|laughter|footsteps?)\b|The (?:room|bell|sound|hall|radio|cave|valley|echo)\b|[A-Z][\w'-]* (?:never |(?:says?|said|asks?|asked) (?:nothing|nobody|the |a |an |him |her |them )))/.test(next)
+            if (!newQuote && !ownSentence && !separate && (/^[a-z]/.test(next) || tag)) continue
+          }
+        }
+        parts.push({ line: source.slice(start, gap.index), gap: gap[0] })
+        start = wordStart
+      }
+      if (start < source.length) parts.push({ line: source.slice(start), gap: "" })
+      return parts
+    }
+
+    // Preserve participants and qualifiers. Only the comparison keys change.
+    function actionKey(s) {
+      if (/["?!]/.test(s)) return s
+      if (/^i\b/.test(s) && !/\b(?:you|your|yours)\b/.test(s)) {
+        s = s.replace(/^i'm\b/, "you're").replace(/^i am\b/, "you are")
+          .replace(/^i was\b/, "you were").replace(/^i\b/, "you")
+          .replace(/\bmy\b/g, "your").replace(/\bme\b/g, "you").replace(/\bmyself\b/g, "yourself")
+      }
+      if (s.endsWith(" by you")) {
+        const passive = s.match(/^((?:the|a|an|your|his|her|their) .+) (?:is|was|are|were|has been|have been|had been) ([a-z]+) by you$/)
+        if (passive && verbs.has(passive[2])) s = "you " + passive[2] + " " + passive[1]
+      }
+      const m = s.match(/^you(?:'ve| have| had)? (?:just )?(?:proceed(?:ed)? to |(?:go|went) ahead and )?([a-z]+)( .*)?$/)
+      if (!m || !verbs.has(m[1])) return s
+      let body = verbs.get(m[1]) + (m[2] || "")
+      // Move a known particle before a simple object for comparison.
+      const moved = body.match(/^(\w+) ((?:the|a|an|your|his|her|their|our|its|this|that)(?: [\w'-]+){1,4}|it|them) (up|down|off|on|away|out|over)$/)
+      if (moved && /^(?:pick up|put down|set down|put on|take off|take out|put away|pull out|hold out|hand over|turn on|turn off|fold up)$/.test(moved[1]+" "+moved[3])) {
+        body = moved[1]+" "+moved[3]+" "+moved[2]
+      }
+      let canonical = body
+      const head = body.split(" ", 4)
+      for (let size = head.length; size; size--) {
+        const prefix = head.slice(0, size).join(" ")
+        if (actionAliases.has(prefix)) {
+          canonical = actionAliases.get(prefix) + body.slice(prefix.length)
+          break
+        }
+      }
+      // "hand the clerk your ticket" and "hand your ticket to the clerk".
+      canonical = canonical.replace(/^(hand|give|pass|offer|send|show) ((?!over |to |by )(?:the )?[a-z'-]+) ((?:the|a|an|your|his|her|their) .+)$/, "$1 $3 to $2")
+      return "you " + canonical
+    }
+
+    // Reuse the same comparison for second-person narration in AI replies.
+    // Keep dialogue, first-person narrators and named subjects distinct.
+    const narrativeKey = k => /^you\b/.test(k) ? actionKey(k) : k
+
+    // Separate only coordinated predicates. Never turn an intention into a fact.
+    function sequence(s) {
+      if (!/^(?:you|i)\b/.test(s) || /["?!]|\b(?:not|never|if|or|without|before|unless|try|plan|intend|hope|prepare)\b|n't\b/.test(s)) return []
+      const items = s.split(/, (?:and )?(?:then )?| and (?:then )?| then /)
+      if (items.length < 2 || items.length > 12) return []
+      const out = []
+      for (let item of items) {
+        if (/^(?:you|i)\b/.test(item) && /^i\b/.test(item) !== /^i\b/.test(s)) return []
+        if (!/^(?:you|i)\b/.test(item)) item = (s.startsWith("i ") ? "i " : "you ") + item
+        const k = actionKey(item)
+        if (!verbs.has(k.split(" ", 2)[1])) return []
+        out.push(k)
+      }
+      return out
+    }
+
+    // Recognize a short attribution, never a physical echo or a new action.
+    function echoTag(tag, quoted) {
+      if (tag.length > 140) return false
+      const m = tag.match(/^((?:the |captain |lady |sir |doctor |professor |officer |lord |queen |king )?[\p{L}][\p{L}\p{M}'-]*) (?:(?:quietly|softly|slowly|simply|just|absently|faintly) )?([a-z]+)(.*)$/u)
+      if (!m || !echoTags.has(m[2]) || /^(?:you|i|not|never|no|nobody|neither|none|nothing|don't|won't|can't|doesn't)$/.test(m[1])) return false
+      let tail = m[3].replace(/^, /, " ").trim()
+      // "She echoes." is unambiguous enough. "The bell echoes." is not.
+      const human = /^(?:she|he|they)$/.test(m[1])
+      if (!quoted && !human && !/\b(?:your|you)\b/.test(tail)) return false
+      if (!quoted && !/^(?:echoes|echo|echoed)$/.test(m[2]) && !/\b(?:your|you)\b/.test(tail)) return false
+      if (quoted && /^(?:(?:as if|as though) (?:testing|tasting|weighing|trying out) (?:the|your) (?:words?|name|phrase)(?: (?:on|with) (?:his|her|their) tongue)?|(?:turning|rolling) (?:the|your) (?:words?|name|phrase) (?:over|around) (?:in (?:his|her|their) (?:mouth|mind)|on (?:his|her|their) tongue))$/.test(tail)) return m[1]
+      if (quoted) tail = tail.replace(/^(?:after you|back at you|back to you|the (?:phrase|word|name)|your (?:tone|phrasing))\b/, "").trim()
+      tail = tail.replace(/^(?:back )?(?:(?:your|the) (?:(?:own|very|exact|last|final|same|few|two|three) ){0,3}(?:words?|question|statement|phrase|sentence|answer|request)|(?:exactly )?what you(?:'ve| have)? (?:just )?said)\b/, "").trim()
+      tail = tail.replace(/^(?:back(?: (?:at|to) you)?|(?:at|to) you)\b/, "").trim()
+      return /^(?:(?:almost |very )?(?:quietly|slowly|softly|aloud|absently|faintly|incredulously|thoughtfully|flatly|blankly|dumbly|verbatim|word for word|in disbelief|in surprise|in a whisper|in a low voice|in a low murmur|in a hushed voice|in a daze|skeptically|dubiously|dryly|under (?:his|her|their) breath|to (?:himself|herself|themselves)))?$/.test(tail) && m[1]
+    }
+
+    // Accept only a complete quote with a recognizable speaker or no tag.
+    // A tag with an extra action fails this check, so that action survives.
+    function utterance(s) {
+      const m = s.match(/^([^"]*)"([^"]+)"([^"]*)$/) || s.match(/^([^']*)'(.+)'([^']*)$/)
+      if (!m || (m[1] && m[3] && !/^[!?]$/.test(m[3]))) return null
+      const body = m[2].replace(/[.,]$/, "") + (/^[!?]$/.test(m[3]) ? m[3] : "")
+      const tag = (m[1] || m[3]).trim().replace(/[,!:?]$/, "").replace(/^, /, "")
+      if (!tag) return { body, role: "bare" }
+      const echoSpeaker = echoTag(tag, true)
+      if (echoSpeaker) return { body, role: "echo", speaker: echoSpeaker }
+      const bits = tag.replace(/ (?:slowly|softly|quietly|back|aloud|verbatim|the words|your words)$/, "").split(" ")
+      const verb = speechTags.has(bits[0]) ? bits.shift() : bits.pop()
+      if (!speechTags.has(verb) || !bits.length || bits.length > 3) return null
+      const who = bits.join(" ")
+      if (!/^\p{L}[\p{L}\p{M}'-]*(?: \p{L}[\p{L}\p{M}'-]*){0,2}$/u.test(who) || /\b(?:and|but|not|never|won't|doesn't|can't|don't)\b/.test(who)) return null
+      const role = /^(?:you|i)$/.test(who) ? "player" : echoTags.has(verb) ? "echo" : "npc"
+      return { body, role, speaker: who }
+    }
+
+    const expand = s => s.replace(/\bim\b/g, "i'm")
+      .replace(/\b(did|do|does|is|are|was|were|would|could|should|has|have|had)nt\b/g, "$1n't")
+      .replace(/\bi'm\b/g, "i am").replace(/\b(you|we|they)'re\b/g, "$1 are")
+      .replace(/\b(i|you|we|they)'ve\b/g, "$1 have").replace(/\b(i|you|we|they)'ll\b/g, "$1 will")
+      .replace(/\bcan't\b/g, "cannot").replace(/\bwon't\b/g, "will not").replace(/\bshan't\b/g, "shall not")
+      .replace(/\b(did|do|does|would|could|should|has|have|had|is|are|was|were|must)n't\b/g, "$1 not")
+      .replace(/\b(i|you)'d like\b/g, "$1 would like")
+    const openers = [...new Set(T.dialogueOpeners.map(expand))].sort((a, b) => b.length - a.length)
+    const tails = T.dialogueTails.map(expand)
+    const leadsByWord = new Map()
+    for (const phrase of openers) {
+      const head = phrase.split(" ", 1)[0]
+      if (!leadsByWord.has(head)) leadsByWord.set(head, [])
+      leadsByWord.get(head).push(phrase)
+    }
+    const alternatives = T.speechAlternatives.map(row => row.split("|"))
+    function speechKey(s) {
+      let padded = " " + s + " "
+      for (const row of alternatives) for (const alias of row.slice(1)) {
+        padded = padded.split(" " + alias + " ").join(" " + row[0] + " ")
+      }
+      return padded.trim()
+    }
+    function plain(s) {
+      let end = s.length
+      while (end && /[.,!?…]/.test(s[end - 1])) end--
+      return expand(s.slice(0, end))
+    }
+    const swap = { "i am": "you are", "you are": "i am", "i was": "you were", "you were": "i was",
+      i: "you", me: "you", my: "your", mine: "yours", your: "my", yours: "mine", myself: "yourself", yourself: "myself" }
+    function mirror(s) {
+      return s.replace(/\b(?:i am|you are|i was|you were|i|me|my|mine|you|your|yours|myself|yourself)\b/g,
+        (w, i) => w === "you" ? (i === 0 || /^(?:can|could|did|do|will|would|should|have|had|know|knew|want|need|think|thought)\b/.test(s.slice(i + 4)) ? "i" : "me") : swap[w])
+    }
+
+    const actions = new Set(), previous = new Set(), said = new Set(), reflected = new Set()
+    const reports = new Set(), questions = new Set(), yesNo = new Set(), older = new Set(), ordered = []
+    const speechKeys = new Set(), mirroredKeys = new Set()
+    // An explicit retraction ends the useful evidence on its left. This
+    // only affects comparison text, never the player's saved history.
+    function corrected(body) {
+      const marks = /(?:^|[.!?…—,]\s+)(?:(?:no|sorry|wait),? )?(?:actually,(?= i )|i meant\b|scratch that\b|i take that back\b|correction\b|i lied(?=[.!?…]|$))[.!?…,: ]*/g
+      let from = 0
+      while (marks.exec(body)) from = marks.lastIndex
+      return body.slice(from)
+    }
+    function rememberSpeech(body, whole = true, allowAddressed = true) {
+      if (whole) body = corrected(body)
+      if (!body) return
+      if (whole && /[.!?] /.test(body)) {
+        const sentences = split(body)
+        if (sentences.length > 1) for (const p of sentences) rememberSpeech(p.line, false, allowAddressed)
+      }
+      const words = expand(body.replace(/[.,]$/, ""))
+      const reply = mirror(plain(words))
+      said.add(words)
+      reflected.add(plain(words))
+      reflected.add(reply)
+      speechKeys.add(speechKey(reply))
+      speechKeys.add(speechKey(plain(words)))
+      if (!words.endsWith("?") && reply !== plain(words)) mirroredKeys.add(speechKey(reply))
+      if (words.endsWith("?")) {
+        questions.add(reply)
+        if (allowAddressed) rememberYesNo(plain(words))
+        const wh = reply.match(/^(where|what|how|why|when|who) (is|are|was|were) ((?:the|my|our|your|his|her|their) [a-z'-]+|it|he|she|you|they)$/)
+        if (wh) questions.add(wh[1] + " " + wh[3] + " " + wh[2])
+        const did = reply.match(/^(where|what|how|why|when|who) did ((?:(?:the|my|your|our|his|her|their) )?[\w'-]+) ([a-z]+)( .*)?$/)
+        if (did && past.has(did[3])) questions.add(did[1]+" "+did[2]+" "+past.get(did[3])+(did[4] || ""))
+      } else {
+        reports.add(reply)
+        if (reply.startsWith("you are ")) reports.add("you were " + reply.slice(8))
+      }
+    }
+
+    // Build only complete yes/no reports. "Do you like tea?" can become
+    // "You ask her if she likes tea." Keep the addressee and the object aligned.
+    const addressed = new Set()
+    function rememberYesNo(q) {
+      const m = q.match(/^(do|did|can|will|would|could|should|are|have) you (.+)$/)
+      if (m && !/\b(?:not|never|or|if)\b/.test(m[2])) {
+        const [verb, ...rest] = m[2].split(" ")
+        for (const [to,who] of [["her","she"],["him","he"],["them","they"]]) {
+          let start = m[1] + " " + verb
+          if (m[1] === "do") {
+            start = who === "they" ? verb : verb === "have" ? "has" : /[^aeiou]y$/.test(verb) ?
+              verb.slice(0,-1)+"ies" : verb + (/(?:s|x|z|ch|sh|o)$/.test(verb) ? "es" : "s")
+          } else if (m[1] === "did") {
+            if (!past.has(verb)) continue
+            start = past.get(verb)
+          } else if (who !== "they") start = start.replace(/^are /,"is ").replace(/^have /,"has ")
+          const obj = rest.join(" ").replace(/\byour\b/g, to === "him" ? "his" : to === "them" ? "their" : "her")
+            .replace(/\bme\b/g,"you").replace(/\bmy\b/g,"your")
+          addressed.add((to+" "+who+" "+start+" "+obj).trim())
+        }
+      }
+      const self = q.match(/^(can|will|would|could|should|may) i (.+)$/)
+      if (self) {
+        const object = self[2].replace(/\bmy\b/g, "your").replace(/\bme\b/g, "you")
+        if (!/\byou(?:r)?\b/.test(self[2])) yesNo.add("you "+self[1]+" "+object)
+        else for (const to of ["him","her","them"]) {
+          const object = self[2].replace(/\byou\b/g, to).replace(/\byour\b/g,
+            to === "him" ? "his" : to === "her" ? "her" : "their").replace(/\bmy\b/g,"your")
+          addressed.add(to+" you "+self[1]+" "+object)
+        }
+      }
+      const fixed = q.match(/^(is|are|was|were|will|can|has|have) ((?:the|a|an|my|our) [a-z'-]+|it|he|she|they) (.+)$/)
+      if (fixed) yesNo.add(mirror(fixed[2])+" "+fixed[1]+" "+mirror(fixed[3]))
+    }
+
+    const entries = typeof history !== "undefined" && Array.isArray(history) ? history : []
+    const historyText = MCPV5BmHistoryText
+    // Story and Do can contain many speakers, signs or text being overheard.
+    // Only direct Say and quotes attributed to the player establish speech.
+    function playerSpeech(raw, type) {
+      const out = []
+      if (type === "say" && (raw.match(/"/g) || []).length > 2) return out
+      for (const match of raw.matchAll(/"([^"]+)"/g)) {
+        if (/(?:^|[\s,:;(—])'(?=\S)/u.test(match[1])) continue
+        const before = raw.slice(0, match.index).trimEnd()
+        const after = raw.slice(match.index + match[0].length)
+        if (type === "say" || /(?:^|[.!?]["']?\s+)(?:you|i) (?:say|said|ask|asked|whisper|whispered|shout|shouted|reply|replied|tell|told)(?: (?:him|her|them|me|us))?[, :]?$/.test(before) ||
+            /^,?\s*(?:you|i) (?:say|said|ask|asked|whisper|whispered|shout|shouted|reply|replied)(?:[.!?](?:\s|$)|$)/.test(after)) out.push(match[1])
+      }
+      if (type === "say" && !out.length && !raw.includes('"')) out.push(raw.replace(/^you say[, :]*/, ""))
+      return out
+    }
+    const recent = entries.slice(-4)
+    const pairs = new Map()
+    let priorAct = "", lastGesture = "", earlierSpeech = ""
+    recent.forEach((item, index) => {
+      const preceding = priorAct
+      priorAct = ""
+      if (!item || item.type === "see") return
+      let source = historyText(item)
+      if (!source) return
+      if (item.type === "say") {
+        const raw = normalize(source)
+        const live = corrected(raw)
+        if (live !== raw) source = live.replace(/^[" ]+|[" ]+$/g, "")
+        if (!source) return
+      }
+      const latest = index === recent.length - 1
+      const player = /^(do|say|story)$/.test(item.type) || source.startsWith(">")
+      const lines = split(source)
+      if (preceding && !player && count(key(lines[0].line)) >= 3) {
+        pairs.set(preceding, key(lines[0].line))
+      }
+      if (player && !latest) priorAct = actionKey(key(lines[lines.length-1].line))
+      for (const { line } of lines) {
+        const k = key(line)
+        if (!player) {
+          if (count(k) >= (latest ? 3 : 6)) previous.add(narrativeKey(k))
+          if (latest) lastGesture = gesture(k)
+          continue
+        }
+        if (!latest) {
+          if (item.type === "say") earlierSpeech = normalize(source)
+          if (count(k) >= 3) older.add(actionKey(k))
+          continue
+        }
+        const q = utterance(k)
+        for (const spoken of playerSpeech(k, item.type)) rememberSpeech(spoken, true, item.type === "say")
+        if ((count(k) >= 3 || /^(you|i) \w+$/.test(k)) && corrected(k) === k) actions.add(k)
+        if (item.type === "say" || q) continue
+        const rawDo = item.type === "do" && !source.startsWith(">") && verbs.has(k.split(" ")[0])
+        const sourceAct = rawDo ? "you " + k : k
+        const act = actionKey(sourceAct)
+        lastGesture = gesture(act)
+        if (/^you [^"?!]+$/.test(act)) {
+          actions.add(act)
+          const list = sequence(sourceAct)
+          for (const part of list.length ? list : [act]) {
+            actions.add(part)
+            ordered.push(part)
+          }
+        }
+      }
+    })
+
+    // Match a short, distinctive phrase on word boundaries even if the article
+    // changed. Avoid extracting a positive claim from a denial or a question.
+    function topicOf(body) {
+      const topic = plain(body).replace(/^(?:a|an|the|that|this) /, "")
+      if (topic.length < 3 || topic.length > 55 || !/^[a-z][a-z'-]*(?: [a-z][a-z'-]*){0,3}$/.test(topic) ||
+          /^(?:what|when|where|which|why|who|how|you|i|it|her|him|that|this|there|yes|no|not|never|and|but|because|really|right|okay|sure|wait)\b/.test(topic)) return ""
+      return topic
+    }
+    function mentioned(topic) {
+      if (!topic) return false
+      for (const list of [reflected, actions]) for (const sentence of list) {
+        if (uncertain.test(sentence.replace(/^(?:could|would) (?:i|we|you) /, "")) || /n't\b/.test(sentence)) continue
+        if (hasPhrase(sentence.replace(/[.,!?:;"()]/g, " "), topic)) return true
+      }
+      return false
+    }
+    function speechEcho(body, role) {
+      if (role === "echo") {
+        const topic = topicOf(body)
+        if (mentioned(topic)) return true
+        // On Continue, only look back for a short, explicitly attributed echo.
+        if (topic && !said.size && !actions.size && earlierSpeech &&
+            !uncertain.test(earlierSpeech.replace(/(^|["'])try (?=(?:a|an|the) )/, "$1")) && !/n't\b/.test(earlierSpeech) &&
+            hasPhrase(earlierSpeech.replace(/[.,!?:;"()]/g, " "), topic)) return true
+      }
+      if (!said.size) return false
+      const direct = expand(body)
+      if (role === "player" && said.has(direct)) return true
+      if (role === "bare" && /^i (?:really |still )?(?:love|miss|trust|forgive|believe) you$/.test(plain(body))) return false
+      if (role === "bare" && count(direct) >= 3 && said.has(direct)) return true
+      let phrase = plain(body).replace(/^so, /, "so ")
+      const question = body.endsWith("?")
+      if (question && count(phrase) >= 3 && mirroredKeys.has(speechKey(phrase)) &&
+          !said.has(phrase) && !said.has(phrase + "!")) return true
+      let framed = false
+      for (let n = 0; n < 3; n++) {
+        const leads = leadsByWord.get(phrase.split(/[ ,:….—–]/, 1)[0])
+        const lead = leads && leads.find(p => phrase.startsWith(p) && /^(?:[,:…]? |\.{3} | ?[—–] ?)/.test(phrase.slice(p.length)))
+        if (!lead) break
+        phrase = phrase.slice(lead.length).replace(/^(?:[,:…]? |\.{3} | ?[—–] ?)(?:that )?/, "")
+        framed = true
+      }
+      const tail = phrase.match(/(?:, | ?[—–] )([^,—–]+)$/)
+      const tagged = tail && tails.includes(tail[1])
+      if (tagged) {
+        phrase = phrase.slice(0, tail.index)
+        framed = true
+      }
+      // A tag question can mirror a complete claim with an inverted auxiliary.
+      const check = phrase.match(/^(.+), (?:are|were|do|did|have|can|cannot|will|would|could|should)(?: not)? you$/)
+      if (check && question && mirroredKeys.has(speechKey(check[1]))) return true
+      if (framed || role === "echo") phrase = phrase.replace(/^['"](.+?)[.,!?]?['"]$/, "$1")
+      const partial = question && T.questionFragmentWords > 0 && count(phrase) >= T.questionFragmentWords
+      if (role !== "echo" && !framed && !partial) return false
+      if (tagged && topicOf(phrase) && mentioned(topicOf(phrase))) return true
+      if (framed && question && /^you /.test(phrase)) {
+        const filler = phrase.replace(/^you (?:actually|really|seriously|literally|just) /, "you ")
+        if (filler !== phrase && mirroredKeys.has(speechKey(filler))) return true
+      }
+      if (count(phrase) < 2 && (role !== "echo" || phrase.length < 4)) return false
+      if (reflected.has(phrase) || speechKeys.has(speechKey(phrase))) return role === "echo" || framed
+      if (role === "echo" || tagged || partial) {
+        for (const speech of reflected) {
+          if (uncertain.test(speech.replace(/^(?:could|would) (?:i|we|you) /, "")) || /n't\b/.test(speech)) continue
+          if (hasPhrase(speech, phrase)) return true
+        }
+      }
+      return false
+    }
+
+    function reportMatches(content) {
+      const report = content.match(/^you (?:just )?([a-z]+) (.+)$/)
+      if (!report || !T.reports.includes(report[1])) return false
+      const body = expand(report[2].replace(/^(?:(?:to )?(?:him|her|them|us|me) )?(?:that )?/, ""))
+      if (!/^ask/.test(report[1])) return reports.has(body)
+      const yes = body.match(/^(?:if|whether) (.+)$/)
+      if (!yes) return questions.has(body)
+      const target = report[2].match(/^(him|her|them) /)
+      return yesNo.has(yes[1]) || !!(target && addressed.has(target[1]+" "+yes[1]))
+    }
+
+    function replay(content) {
+      if (actions.has(content) || actions.has(actionKey(content))) return true
+      if (!ordered.length) return false
+      const list = sequence(content)
+      if (!list.length) return false
+      if (reportMatches(list[list.length - 1])) list.pop()
+      return ordered.some((first,i) => first === list[0] && list.every((part,j) => ordered[i+j] === part))
+    }
+
+    function matched(k) {
+      if (exact.has(k) || contains.some(p => k.includes(p))) return true
+      if (T.whole.some((re,i) => i < fixedRules && re.test(k))) return true
+      if (vault.length && k.split('"').length % 2 && vaultHit(k)) {
+        // Quoted rules are applied sentence by sentence below. Never retry a
+        // failed edit by dropping the surrounding dialogue or attached action.
+        const words = k.match(/"[^"]+"|(?:^| )'[^']+?['’](?= |$)/g)
+        if (!words || !words.some(w => vaultHit(w))) return true
+      }
+      if (echoTag(k, false)) return true
+      // A quoted phrase explicitly described as lingering or being repeated.
+      if (k.includes('"')) {
+        const embedded = k.match(/^the (?:word|name|phrase|words|question) ["'](.{2,100})["'] (?:hangs?|hung|lingers?|lingered|echoes?|echoed) (?:in the air|between you|in the silence)$/)
+        if (embedded && speechEcho(embedded[1], "echo")) return true
+      }
+      const marker = T.recap.find(p => k.startsWith(p) && /^(?:[:,] | ?[–—-] )/.test(k.slice(p.length)))
+      const content = marker ? k.slice(marker.length).replace(/^(?:[:,] | ?[–—-] )/, "") : k
+      if (previous.has(narrativeKey(content)) || replay(content) || (marker && older.has(actionKey(content)))) return true
+      const q = utterance(content)
+      if (q) return speechEcho(q.body, q.role)
+      return reportMatches(content) || (!content.includes('"') && speechEcho(content, "bare"))
+    }
+
+    // For an echo inside a longer sentence, only cut before a fresh clause.
+    function independent(s) {
+      if (!/[.!?]["”’']?$/.test(s)) return false
+      if (/^["“‘]/.test(s)) return true
+      const words = s.toLowerCase().replace(/’/g, "'").split(/\s+/)
+      const first = words[0]
+      if (/^(?:and|or|but|because|if|while|though|until|which|who|whose|that|when|as|with|without|before|after|unless|since|once|where|although|only|then|yet)$/.test(first)) return false
+      if (/^(?:i'm|(?:you|they|we)'re|(?:there|it|she|he)'s)$/.test(first)) return words.length > 1
+      const noun = /^(?:a|an|the|his|her|their|your|my|our|its)$/.test(first)
+      if (!noun && !/^[A-Z]/.test(s) && !/^(i|you|he|she|it|they|we|someone|something|there|nothing)$/.test(first)) return false
+      let start = noun ? 2 : 1
+      if (words[start-1]?.endsWith("'s")) start++
+      for (let j = start; j < words.length; j++) {
+        const w = words[j].replace(/[,.:!?]$/, "")
+        if (/^(of|in|at|on|from|under|with|by|for|through|like|beside|behind|to|who|which|that|whose|as|without|while|if)$/.test(w)) return false
+        // "her hands shaking" and "the guard who smiles" are not sentences.
+        if (/^(am|is|are|was|were|can|will|did|felt|fell|rang|ran|went|came|broke|spoke)$/.test(w)) return true
+        if (w.endsWith("ing") && !past.has(w)) return false
+        if (/^[a-z]+ing\b/.test(words[j+1] || "") && !/^(?:begins?|began|starts?|started|keeps?|kept|stops?|stopped|continues?|continued)$/.test(w)) return false
+        if (w.endsWith("'s")) continue
+        if (past.has(w) || past.get(verbs.get(w)) === w || /(?:ed|s)$/.test(w) ||
+            /^(?:spot|feel|notice|smell|sense|realize|discover|recognize|recognise)$/.test(w)) return true
+      }
+      return false
+    }
+
+    function trimIntro(line) {
+      if (!actions.size || /^["“‘']/.test(line)) return line
+      const sep = line.match(/; |, (?:and )?(?:then )?| ?[—–] ?| (?:and (?:then )?|then )(?=(?:you|he|she|it|they|we|there|someone|something|the|a|an|[A-Z][\w'’-]*)\b)/)
+      if (!sep) return line
+      const intro = key(line.slice(0, sep.index))
+      const rest = line.slice(sep.index + sep[0].length)
+      const lead = T.introductions.find(p => intro.startsWith(p + " "))
+      let act = lead ? intro.slice(lead.length + 1) : intro
+      if (/^(?:on|upon) [a-z]+ing\b/.test(act)) act = act.slice(act.indexOf(" ") + 1)
+      if (/^[a-z]+ing\b/.test(act) && (act.startsWith("having ") || verbs.has(act.split(" ",1)[0]))) {
+        if (!lead && !intro.startsWith("having ") && !/^you\b/i.test(rest)) return line
+        if (/^(?:he|she|they|i|we)\b/i.test(rest) || /^[A-Z][a-z]+ /.test(rest) && !/^(?:You|The|An|There|It) /.test(rest)) return line
+        act = "you " + act.replace(/^having /, "")
+      } else if (!lead && sep[0] === ", ") return line
+      if (!/^you\b/.test(act) || /^I\b/.test(rest) || !replay(act)) return line
+      return independent(rest) ? rest[0].toUpperCase() + rest.slice(1) : line
+    }
+
+    // Keep the original quote marks and speaker label. Only complete, recognized
+    // quotes participate. Never search across arbitrary text for a closing quote.
+    function dialogue(line) {
+      if (!/["“‘']/.test(line)) return null
+      const label = line.match(/^(?:\*\*)?[A-Z][\w'-]*(?: [A-Z][\w'-]*){0,2}:(?:\*\*)? /)
+      const offset = label ? label[0].length : 0
+      const spoken = line.slice(offset)
+      let q = utterance(key(spoken))
+      if (q && q.role === "player" && !vault.length) return null
+      const left = spoken.match(/["“‘]/)?.[0] || "'"
+      const right = left === "“" ? "”" : left === "‘" ? "’" : left
+      const a = offset + spoken.indexOf(left), b = line.lastIndexOf(right)
+      if (b <= a || !line.slice(a + 1, b).trim()) return null
+      // A compound attribution is safe to keep on a surviving sentence. If
+      // no words survive, require a recognized action before changing the line.
+      if (!q) {
+        if (a !== offset || spoken[0] !== left || /["“”]/.test(line.slice(a+1,b)) ||
+            (left === "'" && /'(?=\s)/.test(line.slice(a+1,b)))) return null
+        const tag = line.slice(b+1).trim().match(/^(?:[Tt]he |[Cc]aptain )?([a-z][\w'-]*) (?:(?:quietly|softly|slowly) )?([a-z]+)(?=[,.!?\s]|$)/i)
+        if (!tag || /^(you|i)$/i.test(tag[1]) || (!speechTags.has(tag[2]) && !vault.length)) return null
+        q = { role: echoTags.has(tag[2]) ? "echo" : "npc", extended: true }
+      }
+      return { role: q.role, extended: q.extended, before: line.slice(0, a + 1), after: line.slice(b),
+        words: split(line.slice(a + 1, b).trim()), cut: 0, name: label && label[0], speaker: label ? key(label[0]).replace(/[:*]/g, "") : q.speaker }
+    }
+
+    function restates(topic, s) {
+      const claim = plain(s).replace(/^(?:so|wait),? /, "")
+      if (!claim.startsWith("you ") || count(claim) > 19 ||
+          /[,;:!?]|n't\b|\b(?:but|and|or|if|who|when|what|which|never|not|no|without|instead|unless|until|before|after|because|to save|again|another|different)\b/.test(claim)) return false
+      if (!(" " + claim + " ").includes(" " + topic + " ")) return false
+      if (mirroredKeys.has(speechKey(claim)) || actions.has(claim)) return true
+      // A noun alone is insufficient. Compare the complete player action, including
+      // its verb, participants and route, against their recorded statements.
+      return playerTurns().some(turn => turn.clauses.some(prior =>
+        !uncertain.test(prior) && actionKey(prior) === actionKey(claim)))
+    }
+
+    // A place and a reason can finish a retelling. Neither can initiate one.
+    function recapEnd(location, reason) {
+      if (/[?!,;:]/.test(location + reason)) return false
+      const place = plain(location), cause = plain(reason)
+      if (!/^(?:at|in|on|during|outside|inside|under|behind|near) (?:[a-z'-]+ ){0,4}[a-z'-]+$/.test(place) ||
+          !/^(?:(?:all|just) )?because /.test(cause) || count(cause) > 10 ||
+          /\b(?:not|never|no|if|and|but|or|now|will|can|could|would|should|is|are)\b/.test(place + " " + cause)) return false
+      return mentioned(place) && mentioned(cause.slice(cause.indexOf("because ") + 8))
+    }
+
+    const reactions = new Map()
+    for (const row of T.echoActions) {
+      const forms = row.split(" ")
+      for (const word of forms) reactions.set(word, forms)
+    }
+    function planRecaps(parts) {
+      if (!T.fragmentRecaps || (!said.size && !actions.size)) return
+      let previousQuote = null, beats = 0
+      for (const part of parts) {
+        const q = part.quote = dialogue(part.line)
+        if (!q || q.extended || q.role === "player") {
+          // Cross a brief reaction only. Keep that entire sentence in the story.
+          if (++beats > 2 || part.line.length > 180 || /["“”‘]/.test(part.line) ||
+              !reactions.has(part.signature.split(" ", 2)[1])) previousQuote = null
+          continue
+        }
+        if (previousQuote && q.speaker && previousQuote.speaker === q.speaker) previousQuote.next = q
+        previousQuote = q
+        beats = 0
+      }
+      for (const { quote: q } of parts) {
+        if (!q || q.extended || q.role === "player" || q.cut) continue
+        const first = normalize(q.words[0].line)
+        const topic = topicOf(first)
+        if (!topic) continue
+        const r = q.words.length > 1 ? q : q.next
+        if (!r || !restates(topic, normalize(r.words[r === q ? 1 : 0].line)) || !mentioned(topic)) continue
+        q.cut = 1
+        r.cut++
+        const place = r.words.length > r.cut ? r : r.next
+        if (!place) continue
+        const reason = place.words.length > place.cut + 1 ? place : place.next
+        if (reason && recapEnd(normalize(place.words[place.cut].line),
+            normalize(reason.words[reason === place ? place.cut + 1 : 0].line))) {
+          place.cut++
+          reason.cut++
+        }
+      }
+    }
+
+    // An echo tag may share a sentence with a separate action. Reuse the
+    // subject only when the second predicate can stand on its own.
+    function keepAction(line) {
+      const m = line.match(/^(?:["“‘'](.+?)["”’']\s+)?([a-z][\w'-]*) (?:(?:quietly|softly|slowly) )?(echoes|echoed|says|said|asks|asked)(?: your (?:last )?words)?(?:, (?:and )?(?:then )?| and (?:then )?)(.+[.!?])$/i)
+      if (!m || (!/^(he|she)$/i.test(m[2]) && (!m[1] || !/^[A-Z]/.test(m[2]) ||
+          /^(?:Your|You|The|It|Her|His|Nobody|Nothing|Neither|They|None|No|I)$/.test(m[2])))) return line
+      const explicit = /^echo/.test(m[3])
+      if (!m[1] && !explicit) return line
+      if (m[1] && !split(m[1]).every(p => speechEcho(normalize(p.line), explicit ? "echo" : "npc") ||
+          vaultHit(key(p.line).replace(/,$/,"")))) return line
+      const was = /^(?:echoed|said|asked)$/.test(m[3])
+      const subject = m[2][0].toUpperCase() + m[2].slice(1)
+      const rest = m[4]
+      if (/\b(?:and|while|then|but) (?:\w+ ){0,3}\w+ing\b/.test(rest)) return line
+      const voice = rest.match(/^(?:(?:his|her) )?voice (flat|low|quiet|soft|dry|deadpan|hollow|tight|strained|even|cold|monotone|barely a whisper|barely above a whisper|a low murmur|a whisper|laced with disbelief)\.$/)
+      if (voice) return (subject === "He" ? "His" : subject === "She" ? "Her" : subject + "’s") + " voice " + (was ? "was " : "is ") + voice[1] + "."
+      if (/^(?:she|he|they) /i.test(rest) && independent(rest)) return rest[0].toUpperCase() + rest.slice(1)
+      const word = rest.match(/^[a-z]+/)?.[0]
+      const forms = reactions.get(word)
+      if (forms) {
+        const verb = forms[0] === word ? forms[was ? 2 : 1] : word
+        return subject + " " + verb + rest.slice(word.length)
+      }
+      const tone = rest.match(/^(his|her) voice (rising|dropping|trailing off|softening|trembling)( slightly| a little)?\.$/)
+      if (tone) {
+        const verb = { rising: "rises rose", dropping: "drops dropped",
+          softening: "softens softened", trembling: "trembles trembled" }[tone[2]]
+        const pastTense = was
+        const action = tone[2] === "trailing off" ? (pastTense ? "trailed off" : "trails off") : verb.split(" ")[pastTense ? 1 : 0]
+        return (tone[1] === "his" ? "His" : "Her") + " voice " + action + (tone[3] || "") + "."
+      }
+      const eyes = rest.match(/^((?:his|her) (?:eyes|brows|eyebrows)) (widening|narrowing|rising|lifting|furrowing)([ .].*)$/)
+      if (eyes) {
+        const verb = { widening: "widen widened", narrowing: "narrow narrowed", rising: "rise rose",
+          lifting: "lift lifted", furrowing: "furrow furrowed" }[eyes[2]].split(" ")[was ? 1 : 0]
+        return eyes[1][0].toUpperCase() + eyes[1].slice(1) + " " + verb + eyes[3]
+      }
+      return line
+    }
+
+    // These keys are for comparison only. Leave the original capitalization,
+    // quantities and punctuation in every surviving line.
+    const units = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ")
+    const tens = "twenty thirty forty fifty sixty seventy eighty ninety".split(" ")
+    function comparison(s) {
+      return expand(normalize(s).replace(/\bim\b/g, "i'm").replace(/\bdont\b/g, "don't"))
+        .replace(/(^|\s)[−-](?=\$?\d)/g, "$1minus").replace(/\$(\d+(?:,\d{3})*(?:\.\d+)?)\b/g, "$1 dollars")
+        .replace(/(\d),(?=\d{3}\b)/g, "$1")
+        .replace(/\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[ -](one|two|three|four|five|six|seven|eight|nine))?\b/g,
+          (_, t, u) => String(10 * (tens.indexOf(t)+2) + (u ? units.indexOf(u) : 0)))
+        .replace(/\b([a-z]+|\d+) (hundred|thousand)\b/g, (all, n, scale) => {
+          const v = /^\d+$/.test(n) ? Number(n) : units.indexOf(n)
+          return v < 1 ? all : String(v * (scale === "hundred" ? 100 : 1000))
+        })
+        .replace(/\b(bucks?|dollars?)\b/g, "dollars").replace(/\b(?:scared|terrified) of\b/g, "afraid of")
+        .replace(/(\d):(?=\d)/g, "$1time").replace(/(\d)\.(?=\d)/g, "$1point").normalize("NFC")
+        .replace(/([^\s]):(?=\s|$)/g, "$1 ").replace(/(?:^|\s):/g, " ")
+        .replace(/[^\p{L}\p{N}\p{M}\p{Sc}\p{Sm}\p{So}#%‰٪/:_\-]+/gu, " ").trim()
+    }
+    function hasPhrase(text, phrase) {
+      if (!phrase) return false
+      const at = (" " + text + " ").indexOf(" " + phrase + " ")
+      if (at < 0) return false
+      // Limits, ranges and rates change the meaning of a shorter number.
+      const nums = phrase.split(" ")
+      if (nums.some(numeric)) {
+        const before = text.slice(0, at).trim()
+        const after = text.slice(at + phrase.length).trim()
+        const prev = before.split(" ").pop()
+        if (tens.includes(prev) || /(?:^| )(?:minus|negative|hundred|thousand|point|\d+|at (?:most|least)|(?:more|less|fewer|greater) than|under|over|around|almost|about|nearly|roughly|between|up to|only|approximately)$/.test(before)) return false
+        if (/(?:^| )\w+ (?:to|through)$/.test(before) && numeric(before.split(" ").slice(-2)[0])) return false
+        if (/\bbetween \w+ and$/.test(before) || /^(?:per\b|each\b|apiece\b|a (?:day|week|month|year|night|person|head|mile|minute)\b|an hour\b)/.test(after)) return false
+        if (/^(?:to|through) /.test(after) && numeric(after.split(" ")[1])) return false
+        if (numeric(nums[nums.length-1]) && numeric(after.split(" ")[0])) return false
+      }
+      return true
+    }
+    function numeric(w) {
+      return /^\d/.test(w) || units.includes(w) || tens.includes(w) || /^(hundred|thousand)$/.test(w)
+    }
+    const negative = /\b(?:no|not|never|without|neither|nor|cannot|unless|if)\b/
+    const uncertain = /\b(?:not|no|never|without|neither|nor|cannot|unless|if|might|maybe|perhaps|possibly|could|would|wish|wished|planned|plan|hoping|hope|tried|try|pretend|pretended|imagine|imagined|intend|intended|going to|doubt|doubted|failed to|fail to|refused to|refuse to|avoid|avoided|almost|nearly|denied|considered)\b/
+    // Keep a separate, bounded history for dialogue. Older statements cannot
+    // independently remove a line of narration or an isolated question.
+    let evidence
+    function playerTurns() {
+      if (evidence) return evidence
+      evidence = []
+      const size = Math.min(MCPV5_BM_MAX_TURNS, Math.max(1, T.dialogueLookback | 0))
+      for (let i = entries.length - 1; i >= Math.max(0, entries.length - 2 * size - 2) && evidence.length < size; i--) {
+        const item = entries[i]
+        if (!item || item.type === "see") continue
+        const source = historyText(item)
+        if (!source || (!/^(?:say|do|story)$/.test(item.type) && !source.startsWith(">"))) continue
+        const raw = normalize(source)
+        const original = playerSpeech(raw, item.type).join(". ")
+        if (!original) continue
+        const live = corrected(original)
+        const spoken = [live]
+        const pieces = spoken.flatMap(s => s.split(/[!?;…]+|\.(?!\d)/)).map(comparison).filter(Boolean)
+        const clauses = spoken.flatMap(s => s.split(/[!?;…]+|[.,](?!\d)/)).map(comparison).filter(Boolean)
+        const all = spoken.map(comparison).join(" ")
+        evidence.push({ all, pieces, clauses, asked: live.includes("?"), words: new Set(all.split(" ")) })
+        if (live !== original) break
+      }
+      return evidence
+    }
+
+    function copiedQuestion(s, current, multiple) {
+      if (!T.shortEchoes || T.questionFragmentWords <= 0 || T.questionFragmentWords > 3) return false
+      const question = /\?$/.test(s)
+      const skeptical = s.match(/^([a-z-]+), (?:sure|right|huh|eh)[.!?]$/)
+      if (!question && !skeptical) return false
+      const value = comparison(skeptical ? skeptical[1] : s)
+      const phrase = value.replace(/^(?:a|an|the) /, "")
+      if (!phrase || /^(?:what|why|how|when|where|who|which|is|are|was|did|do|would|could|should|have|has|can|will|if|but|yes|no|never|not|really|right|sure|okay|then|please|you|i|we|he|she|they|it|there|this|that|your|my|first|second|third|here|again|now|wait|thanks|sorry|fine|maybe|well|come|stop|go|more|next|nothing|anything|something|everything|someone|anyone|everyone)\b/.test(phrase)) return false
+      const n = count(phrase)
+      if (n === 1 && (phrase !== value || phrase.length < 4 || (!multiple && !skeptical && current.all !== phrase))) return false
+      if (n > 8 || (n > 1 && current.pieces.includes(value) && !/\b\d+ dollars\b/.test(value))) return false
+      if (current.clauses.some(c => !uncertain.test(c) && hasPhrase(c, phrase))) return true
+      // "a three-story climb?" after "I climbed a three story ...".
+      const event = phrase.match(/^(\w+ (?:story|storey|foot|mile|hour|day)) (jump|dive|climb|walk|drive|trip|ride|run|swim|fall)$/)
+      return !!event && current.clauses.some(c => !uncertain.test(c) && hasPhrase(c, event[1]) &&
+        c.split(" ").some(v => (verbs.get(v) || v) === event[2]))
+    }
+
+    function namedEcho(s, turn) {
+      const name = s.match(/^(?:so )?you (?:are taking|took|brought|are bringing|are sending) me to (?:a |the )?(?:place|bar|restaurant|town|hotel|shop|club|cafe|city|site|venue) (?:actually |literally |really )?(?:called|named) (.+)$/)
+      if (name) {
+        const venue = v => v.replace(/^so /, "")
+          .replace(/\b(?:(?:actually|literally|really) )?(?:called|named) /, "named ")
+        return turn.clauses.some(c => !uncertain.test(c) && venue(mirror(c)) === venue(s))
+      }
+      const belief = s.match(/^you think ([a-z]+) (.+)$/)
+      if (!belief || !turn.words.has(belief[1])) return false
+      return turn.clauses.some(c => {
+        const m = c.match(/^(?:but )?i (?:am (?:pretty |fairly )?sure|think|believe|guess) (he|she|they|\w+) (.+)$/)
+        if (!m || (m[1] !== belief[1] && !/^(he|she|they)$/.test(m[1]))) return false
+        if (m[1] !== belief[1] && !hasPhrase(turn.all, belief[1] + " and i") && !hasPhrase(turn.all, "i and " + belief[1])) return false
+        return m[2].replace(/\bme\b/g, "you").replace(/\bmy\b/g, "your") === belief[2]
+      })
+    }
+
+    // Link earlier facts only inside a marked recap or its immediate follow-up.
+    function knownClaim(claim, turns) {
+      return claimTurn(claim, turns) >= 0
+    }
+
+    function claimTurn(claim, turns) {
+      const simple = s => s.replace(/\b(?:actually|really|literally) /g, "")
+      const target = simple(claim)
+      for (let i = 0; i < turns.length; i++) {
+        const turn = turns[i]
+        // A complete statement can be repeated without its trailing time of day.
+        for (const previous of turn.pieces) {
+          const assertion = simple(mirror(previous))
+          if (assertion === target || assertion.replace(/ (?:after (?:breakfast|lunch|dinner|dark)|this (?:morning|afternoon|evening)|yesterday)$/, "") === target) return i
+        }
+        if (/\b(?:not|never|lied|wrong|mistake|actually|meant|correction|sorry|instead)\b/.test(turn.all) &&
+            claim.split(" ").some(w => w.length > 2 && !/^(?:you|the|and|are|were|that)$/.test(w) && turn.words.has(w))) break
+      }
+      return -1
+    }
+
+    function longRecap(line, s, framed, turns) {
+      if (turns.length < 2 || line.length > 640 || line.includes("?") || count(s) < 14 ||
+          !/^you (?:[a-z]+ed|spent|blew|paid|went|ran|took|got|bought|brought|came|made|did|gave|lost|met|saw|won|had|left|fell|broke|sold|drove|flew|found|told) /.test(s) ||
+          /\b(?:what|why|when|where|whoever|perhaps|maybe|probably|unless|if|could(?! not )|would|should|might|tomorrow|next|will|but|except|turns out|just found out)\b/.test(s)) return false
+      if (!framed && !/[,—;].*\b(?:instead|then|and|because|finally|ended up)\b/.test(line)) return false
+      const clauses = normalize(line).replace(/^(?:(?:so )?(?:let me get this straight|let me get this right|let me see if i understand|you are telling me|you are saying|what you are saying is|to recap)(?: that)?[, :]*)/, "")
+        .split(/(?:,(?!\d)|;|—|\b(?:and then|then|and|finally)\b)/).map(comparison).filter(Boolean)
+      if (clauses.length < 2) return false
+      const covered = new Set()
+      let previousIndex = turns.length
+      for (const clause of clauses) {
+        const full = /^(?:you|i|we|they|he|she|it|the|a|an) /.test(clause) ? clause : "you " + clause
+        if (uncertain.test(full)) return false
+        const index = claimTurn(full, turns)
+        if (index < 0 || index > previousIndex) return false
+        previousIndex = index
+        covered.add(index)
+      }
+      return covered.size >= 2
+    }
+
+    // A rules recap must repeat both outcomes in the right order. Keep a new
+    // stake, a different count or a penalty imposed on the other participant.
+    function ruleCount(words, turn) {
+      if (words.length < 5 || !/^(?:the )?rules$/.test(words[0]) || words[1] !== "we take turns" ||
+          !hasPhrase(turn.all, words[2]) || !/\b(?:take a turn|take turns)\b/.test(turn.all)) return 0
+      const win = words[3].match(/^if you (?:call me out and you are right|are right|guess right|guess correctly|spot the lie) i (\w+)$/)
+      const miss = words[4].match(/^if you (?:are wrong|guess wrong|miss it|do not) you (\w+)$/)
+      if (!win || !miss || win[1] !== miss[1]) return 0
+      const success = "if i (?:spot the lie|am right|guess right|guess correctly) you "
+      const failure = "if i (?:do not|am wrong|guess wrong|miss it) i "
+      return turn.pieces.some(p => new RegExp("^"+success+win[1]+"$").test(p)) &&
+        turn.pieces.some(p => new RegExp("^"+failure+miss[1]+"(?: and (?:vice|vise) versa)?$").test(p)) ? 5 : 0
+    }
+
+    const dependentReply = /^(?:which|unless|only to|as if|or so|rather than|so (?:did|do|does|am|is|are|was|were|can|could|have|has|had|will|would) |neither |nor |that (?:is|was|would be) (?:not|impossible|false|wrong|untrue|a lie)|that(?:'s| is) (?:not|impossible|false|wrong|untrue|a lie))\b/
+    // Match two or more complete affirmative claims from one player turn,
+    // in order. Only the repeated "you" and list connectors are optional.
+    function joinedRecap(line, turn) {
+      if (turn.asked || turn.pieces.length < 2 || !/[,;]|\band\b/.test(line) || !/\byou\b/.test(line)) return false
+      let rest = comparison(line).replace(/^(?:so )?(?:(?:you are telling me|you are saying|let me get this straight) (?:that )?)?/, "")
+      if (!rest.startsWith("you ")) return false
+      for (let i = 0; i < turn.pieces.length && i < 8; i++) {
+        const fact = turn.pieces[i]
+        if (!fact.startsWith("i ") || uncertain.test(fact) || count(fact) < 3) return false
+        const match = mirror(fact)
+        if (i) {
+          rest = rest.replace(/^(?:and then |and |then )/, "")
+          if (!rest.startsWith("you ")) rest = "you " + rest
+        }
+        if (rest === match) return i > 0
+        if (!rest.startsWith(match + " ")) return false
+        rest = rest.slice(match.length + 1)
+      }
+      return false
+    }
+
+    // An exact mirrored lead can precede a fresh, grammatically complete
+    // sentence. Protect corrections, dependent clauses and incomplete tails.
+    function trimSpokenLead(part) {
+      const sep = part.line.match(/\s*(?:[—–]|;)\s*/)
+      if (!sep) return part
+      const first = plain(normalize(part.line.slice(0,sep.index))).replace(/^(?:so,? |(?:so )?you are (?:saying|telling me) (?:that )?)/, "")
+      if (!/^you /.test(first) || count(first) < 3 || !mirroredKeys.has(speechKey(first))) return part
+      const rest = part.line.slice(sep.index + sep[0].length)
+      if (/^(?:my|the|our|your) /i.test(rest) &&
+          !/\b(?:is|was|are|were|can|will|has|have|had|did|does|would|could)\b/i.test(rest)) return part
+      if (!/^(?:I|[Yy]ou|[Hh]e|[Ss]he|[Ww]e|[Tt]hey|[Tt]here|[Mm]y|[Tt]he|[Oo]ur|[Yy]our)\b/.test(rest) ||
+          depends.test(rest) || !independent(rest)) return part
+      return {line: rest[0].toUpperCase() + rest.slice(1), gap: part.gap}
+    }
+    const depends = /^(?:or|rather than|unless|which(?!\b.*\?$)|even if|only to|as if|as though|without|before|instead of|except that|so (?:do|did|am|will|can|have) i|me too|neither (?:do|did|am|will|can|have) i)\b/i
+    function insideQuote(q, cut) {
+      const parts = q.words
+      if (cut === parts.length || !said.size || parts.length > 64 || !playerTurns().length) return parts.slice(cut)
+      const turns = evidence, turn = turns[0]
+      const raw = parts.map(p => normalize(p.line))
+      const words = raw.map(comparison)
+      let start = cut || (T.fragmentRecaps ? ruleCount(words, turn) : 0)
+      if (T.fragmentRecaps && !start && words.length > 1) {
+        const noun = words[0].replace(/^(?:a|an|the) /, "")
+        const item = words[1].match(/^(?:the|a|an) ([a-z]+) (?:said|read|says|reads|showed|shows) (.+)$/)
+        if (topicOf(noun) && turn.clauses.some(c => !negative.test(c) && hasPhrase(c, noun))) {
+          if (words[1].replace(/^of course (?:it|that) (?:is|was) /, "") === words[0] && words[1].startsWith("of course ")) start = 2
+          if (item && item[2] === noun && turn.clauses.some(c => hasPhrase(c,item[1]) &&
+              !negative.test(c) && ["put","said","read","wrote","says","printed","showed"].some(v => hasPhrase(c, v+" "+noun)))) start = 2
+        }
+      }
+      // Two consecutive mirrored facts can be a recap even without question marks.
+      const mirrored = words.map((s,i) => {
+        if (!T.fragmentRecaps || words.length < 2 || !/^(?:and )?you /.test(s) ||
+            /[;:—]/.test(raw[i]) || count(s) < 3) return false
+        return mirroredKeys.has(speechKey(plain(raw[i]).replace(/^and /, "")))
+      })
+      const keep = []
+      let linked = false
+      for (let i = start; i < words.length; i++) {
+        const s = words[i], line = raw[i]
+        const intro = /^(?:so )?(?:let me get this straight|let me get this right|let me see if i understand|you are telling me|you are saying|what you are saying is|to recap)(?: that)?(?: |$)/
+        const body = s.replace(intro, "")
+        const lead = intro.test(s)
+        const follow = linked && /^and /.test(s)
+        const claim = follow ? s.slice(4) : body
+        const statement = T.mirroredStatements && i === 0 && words.length > 1 && count(s) >= 4 &&
+          /^you (?:need|want|came|paid|went|bought|lost|found|are looking for|have to|plan to|are going to) /.test(s) &&
+          line.endsWith(".") && !/^(?:so (?:do|am|did|can|will|have) i|me too|neither|not anymore|because|only|or|unless|but|except|which|even if|rather than)\b/.test(words[1])
+        let remove = mirrored[i] && (statement || mirrored[i-1] || mirrored[i+1] || (i === start && start > 0))
+        if (T.fragmentRecaps) {
+          if (lead && !body && words[i+1] && !depends.test(words[i+2] || "") &&
+              (joinedRecap(raw[i+1],turn) || longRecap(parts[i+1].line,words[i+1],true,turns))) {
+            i++
+            linked = true
+            continue
+          }
+          if (joinedRecap(line,turn)) remove = true
+          if ((lead || follow) && /^you /.test(claim) && knownClaim(claim, turns)) remove = true
+          if (!remove && longRecap(parts[i].line,claim,lead,turns)) remove = true
+          if (/^and /.test(s) && count(s) >= 5 && knownClaim(s.slice(4), [turn])) remove = true
+          if (line.endsWith("?") && namedEcho(s,turn)) remove = true
+        }
+        if (linked && line.endsWith("?") && tails.includes(plain(line))) remove = true
+        if (copiedQuestion(line,turn,words.length > 1)) remove = true
+        if (i > start && line.endsWith("?") && speechEcho(line,"npc")) remove = true
+        // Do not strand a dependent answer or the second half of a comparison.
+        if (remove && (depends.test(raw[i+1] || "") || dependentReply.test(words[i+1] || ""))) remove = false
+        if (!remove) keep.push(parts[i])
+        linked = remove
+      }
+      return keep
+    }
+
+    // Remove standalone echoed sentences anywhere in the quotation.
+    function trimDialogue(line, planned) {
+      const q = planned === undefined ? dialogue(line) : planned
+      if (!q) return /\bechoe[sd]\b/i.test(line) ? keepAction(line) : line
+      let cut = q.cut
+      if (q.role !== "player" && !cut && q.words.length > 1 &&
+          openers.includes(plain(normalize(q.words[0].line)).replace(/^so,? /, ""))) {
+        const second = normalize(q.words[1].line)
+        if (speechEcho(second, "npc") || (/^you\b/.test(second) && mirroredKeys.has(speechKey(plain(second))))) cut = 1
+      }
+      while (q.role !== "player" && cut < q.words.length && cut < 8) {
+        const phrase = normalize(q.words[cut].line)
+        const isCheck = cut && phrase.endsWith("?") && tails.includes(plain(phrase))
+        const repeatedNoun = cut && T.shortEchoes && T.questionFragmentWords > 0 &&
+          /^(?:a|an|the) [a-z][a-z'-]+(?: [a-z][a-z'-]+){0,2}\?$/.test(phrase) &&
+          plain(normalize(q.words[cut-1].line)).endsWith(" "+plain(phrase)) && mentioned(topicOf(phrase))
+        if (!isCheck && !repeatedNoun && !speechEcho(phrase, q.role === "echo" ? "echo" : "npc")) break
+        cut++
+      }
+      let remaining = q.role === "player" ? q.words : insideQuote(q, cut)
+      if (vault.length) remaining = remaining.filter(p => !vaultHit(key(p.line).replace(/,$/, "")))
+      if (T.mirroredStatements && q.role !== "player" && mirroredKeys.size) remaining = remaining.map(trimSpokenLead)
+      if (remaining.length === q.words.length && remaining.every((p,i) => p === q.words[i])) return line
+      if (!remaining.length) return q.extended ? keepAction(line) : ""
+      const rest = remaining.map(p => p.line + p.gap).join("").trimEnd()
+      if (!/^[\p{L}\p{N}“"‘]/u.test(rest)) return line
+      if (remaining[0] !== q.words[0] && depends.test(rest)) return line
+      if (remaining[0] !== q.words[0] && dependentReply.test(normalize(rest))) return line
+      const ask = rest.endsWith("?")
+      const retag = s => {
+        if (q.role !== "echo") return s
+        const label = q.name && s.startsWith(q.name) ? q.name : ""
+        const body = s.slice(label.length)
+        const verbs = [...body.matchAll(/\b[a-z]+\b/gi)].filter(m => echoTags.has(m[0].toLowerCase()))
+        const lower = verbs.filter(m => m[0] === m[0].toLowerCase())
+        const verb = lower.length === 1 ? lower[0] : verbs.length === 1 ? verbs[0] : null
+        if (!verb) return s
+        const word = verb[0].toLowerCase()
+        let tag = word.endsWith("ed") ? (ask ? "asked" : "said") :
+          (ask ? "ask" : "say") + (word.endsWith("s") ? "s" : "")
+        if (verb[0] !== word) tag = tag[0].toUpperCase() + tag.slice(1)
+        const end = body.slice(verb.index + verb[0].length)
+          .replace(/^ (?:back )?(?:(?:your|the) (?:(?:own|very|exact|last|final|same|few|two|three) ){0,3}(?:words?|question|statement|phrase|name|sentence|answer|request|tone|phrasing)|(?:exactly )?what you(?:'ve| have)? (?:just )?said)\b/i, "")
+          .replace(/^ (?:after you|back(?: (?:at|to) you)?|(?:at|to) you)\b/i, "")
+        return label + body.slice(0,verb.index) + tag + end
+      }
+      const tagged = /^["”’']\s+/.test(q.after)
+      const body = tagged ? rest.replace(/([^.])\.$/, "$1,") : rest
+      return retag(q.before) + body + retag(q.after)
+    }
+
+    function cleanLoops(line) {
+      // A stack lets successive restarts collapse without deleting the new ending.
+      // Each word carries its preceding punctuation. The surviving copy keeps its
+      // original case, and the punctuation after the last copy stays in place.
+      if (line.length < 12) return line
+      const words = /[a-z0-9À-ÖØ-öø-ÿ]+(?:['’-][a-z0-9À-ÖØ-öø-ÿ]+)*/gi
+      const spoken = /["“”‘]|(?:^|\s)'[a-z]/i.test(line)
+      const minSize = spoken ? 4 : 3
+      const stack = []
+      let m, end = 0, changed = false, loopAt = 0, loopSize = 0
+      while ((m = words.exec(line))) {
+        if (stack.length >= 4096) return line
+        const gap = line.slice(end, m.index)
+        end = words.lastIndex
+        stack.push({ gap, sep: gap.trim(), raw: m[0], key: m[0].toLowerCase().replace(/’/g, "'") })
+        const n = stack.length
+        for (let size = minSize; size <= 40 && 2 * size <= n; size++) {
+          const a = n - 2 * size, b = n - size
+          if (stack[a].key !== stack[b].key || stack[b-1].key !== stack[n-1].key) continue
+          const join = stack[b].gap.trim()
+          if (!/^(?:[,;.!?…—]|\.{3})?$/.test(join)) continue
+          // Preserve brief refrains and changes of mood or meaning across sentences.
+          if (size === 3 && (join || stack[a+1].gap.trim() || stack[a+2].gap.trim())) continue
+          if ((join === "?" || join === "!") && (size < 5 || line[end] !== join || /[!?…]/.test(line[end+1] || ""))) continue
+          const following = line.slice(end,end+64)
+          // A time marker can signal a second occurrence, even inside a quote.
+          if (/^,?\s+(?:again|twice|once more|this time|only yesterday|(?:for )?(?:a|the) (?:second|third|fourth|last) time)\b/i.test(following)) continue
+          if (join === "." && (!/^[.,]/.test(following) || /[.\d…]/.test(following[1] || ""))) {
+            // A repeated sentence can acquire a new independent clause.
+            if (!(spoken && (!a || /[.!?]/.test(stack[a].sep)) &&
+                /^\s+(?:and|but|as|while) (?:i|we|he|she|it|they|you|someone|there|something)\b/i.test(following))) continue
+          }
+          if (/[.,]/.test(line[end] || "") && /\d/.test(line[end+1] || "")) continue
+          // Leave nested claims like "she knows that he knows that he knows" alone.
+          if (!join && stack.slice(a,b).some(w => /^(?:that|who|what|if|whether)$/.test(w.key)) &&
+              stack.slice(a,b).some(w => /^(?:knows?|knew|says?|said|thinks?|thought|believes?|believed|wonders?|wondered)$/.test(w.key))) continue
+          let j = 1
+          while (j < size && stack[a+j].key === stack[b+j].key &&
+            stack[a+j].sep === stack[b+j].sep) j++
+          if (j < size) continue
+          if (spoken && stack.slice(b).every(w => w.raw === w.raw.toUpperCase()) &&
+              stack.slice(a,b).some(w => /[a-z]/.test(w.raw))) continue
+          let refrain = false
+          for (let period = 1; period <= 3 && period < size; period++) {
+            let k = period
+            while (k < size && stack[a+k].key === stack[a+k-period].key) k++
+            if (k === size && size % period === 0) refrain = true
+          }
+          if (refrain) continue
+          loopAt = a
+          loopSize = size
+          stack.length = b
+          changed = true
+          break
+        }
+      }
+      // A stopped generation can end in a third partial copy after a proven loop.
+      const start = loopAt + loopSize, extra = stack.length - start
+      if (changed && !spoken && extra >= 3 && extra < loopSize && !line.slice(end).trim() &&
+          stack.slice(start).every((w,i) => w.key === stack[loopAt+i].key && (!i || w.sep === stack[loopAt+i].sep))) {
+        stack.length = start
+      }
+      return changed ? stack.map(w => w.gap + w.raw).join("") + line.slice(end) : line
+    }
+
+    // A repeated block can include short sentences that are harmless on their own.
+    function collapseBlocks(parts) {
+      const out = []
+      for (let i = 0; i < parts.length; i++) {
+        const part = parts[i]
+        part.signature = key(part.line)
+        const prior = out[out.length-1]
+        if (prior && !/["“”‘]|(?:^|\s)'[a-z]/i.test(prior.line) && prior.line.endsWith(".") &&
+            (count(prior.signature) >= 4 || /^(?:(?:he|she|it) \w+(?:s|ed) \w+|(?:a|an|the) \w+ \w+(?:s|ed))$/.test(prior.signature))) {
+          // Two complete copies followed by a clipped third at the end of a reply.
+          if (i+1 === parts.length && !/[.!?…]$/.test(part.line) && count(part.signature) >= 3 &&
+              out[out.length-2]?.signature === prior.signature &&
+              prior.signature.startsWith(part.signature + " ")) continue
+          // A narrator restarts the same sentence to add the next event.
+          const tail = part.signature.slice(prior.signature.length)
+          if (/^[A-Z]/.test(prior.line) && /^[A-Z]/.test(part.line) && part.signature.startsWith(prior.signature) &&
+              /^,? (?:(?:and|then|but|before) \w|(?:as|while) (?:i|we|he|she|it|they|you|someone|there|something)\b)/.test(tail) &&
+              !(/\b(?:is|are|was|were|am|looks|seems) \w+$/.test(prior.signature) && /^ (?:and|but) \w+[.!?]?$/.test(tail)) &&
+              !/\b(?:again|twice|once more|another time|this time|(?:a|the) (?:second|third|fourth|last) time)\b/.test(part.signature)) {
+            // Retain only the extended copy even after multiple restarts.
+            while (out.length && out[out.length-1].signature === prior.signature) out.pop()
+            const last = out[out.length-1]
+            if (last && prior.gap.includes("\n") && !last.gap.includes("\n")) last.gap = prior.gap
+          }
+        }
+        // Keep short calls for emphasis. Cap runaway strings of identical calls.
+        if (count(part.signature) <= 2 && parts[i+1]?.line === part.line) {
+          let end = i+1
+          while (end+1 < parts.length && parts[end+1].line === part.line) end++
+          if (end-i >= 4) i = end-1
+        }
+        out.push(part)
+        const n = out.length
+        for (let size = 2; size <= 12 && size * 2 <= n; size++) {
+          const a = n - size * 2, b = n - size
+          if (out[a].signature !== out[b].signature) continue
+          let j = 0, words = 0, varied = false
+          while (j < size && out[a+j].signature === out[b+j].signature) {
+            if (out[a+j].signature !== out[a].signature) varied = true
+            words += count(out[a+j].signature)
+            j++
+          }
+          if (!varied || j !== size || words < 4) continue
+          out[b-1].gap = part.gap
+          out.length = b
+          break
+        }
+      }
+      return out
+    }
+
+    // A second telling can be louder, or an action can be undone between
+    // occurrences. Limit this comparison to the last eight surviving lines.
+    const opposites = [
+      ["open opens opened", "close closes closed shut shuts"],
+      ["lock locks locked", "unlock unlocks unlocked"],
+      ["raise raises raised", "lower lowers lowered"],
+      ["enter enters entered", "leave leaves left"],
+      ["sit down|sits down|sat down", "stand up|stands up|stood up"],
+      ["pick up|picks up|picked up", "put down|puts down"]
+    ]
+    function changedBeat(at, line, k, kept) {
+      const prior = kept[at].line
+      if (/^["“‘']/.test(line) && line !== prior && !/[a-z]/.test(line) && /[a-z]/.test(prior)) return true
+      if (at === kept.length-1) return false
+      const who = k.split(" ",1)[0] + " "
+      for (const pair of opposites) {
+        const forms = pair.map(s => s.split(s.includes("|") ? "|" : " "))
+        for (let i = 0; i < 2; i++) {
+          const verb = forms[i].find(v => k === who+v || k.startsWith(who+v+" "))
+          if (!verb) continue
+          const target = k.slice(who.length + verb.length)
+          for (let j = Math.max(at+1,kept.length-8); j < kept.length; j++) {
+            const other = key(kept[j].line)
+            if (forms[1-i].some(v => other === who+v+target || (target && other === who+v+" it"))) return true
+          }
+        }
+      }
+      return false
+    }
+    const parts = collapseBlocks(split(text.trim())), kept = [], seen = new Map()
+    planRecaps(parts)
+    let lastKey = "", removed = false
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i]
+      const last = kept[kept.length - 1]
+      const next = parts[i + 1]
+      const attached = last && /[,:—-]$/.test(last.line)
+      const cleaned = attached ? part.line : trimIntro(cleanLoops(part.line))
+      let line = attached ? part.line : trimDialogue(cleaned, cleaned === part.line ? part.quote : undefined)
+      const cut = !line
+      const paired = next && /^["“‘']/.test(part.line) && /^["“‘']/.test(next.line) &&
+        depends.test(next.line.slice(1).match(/^[^.!?]*[.!?]?/)[0])
+      if (cut || paired) line = part.line
+      const k = key(line)
+      const signature = narrativeKey(k)
+      const shortLoop = lastKey === k && /^(you|he|she|it|they|we|i) [a-z]+$/.test(k)
+      const motion = gesture(k)
+      const header = next && k.endsWith(":") && T.recap.includes(k.slice(0, -1)) && matched(key(next.line))
+      // An older player action alone can be intentional. Require the adjoining
+      // narration to match as well before treating it as a replay across turns.
+      const oldReplay = next && pairs.size && pairs.get(actionKey(k)) === next.signature &&
+        !/^(?:which|or so|but not before|only to|as if|as though)\b/i.test(parts[i+2]?.line || "")
+      const dangling = next && /^(?:[,;:)\]—-]|(?:which|or so|but not before|only to|as if|as though)\b)/i.test(next.line)
+      const duplicate = seen.has(signature) && !changedBeat(seen.get(signature),line,k,kept)
+      if (!attached && !dangling && !paired && (cut || header || oldReplay || duplicate || shortLoop || (motion && motion === lastGesture) || matched(k))) {
+        const gap = oldReplay ? next.gap : part.gap
+        if (oldReplay) i++
+        if (last && gap.includes("\n") && !last.gap.includes("\n")) last.gap = gap
+        removed = true
+        continue
+      }
+      if (removed && /^[a-z]/.test(line)) line = line[0].toUpperCase() + line.slice(1)
+      removed = false
+      if (count(k) >= 3) seen.set(signature,kept.length)
+      lastKey = k
+      lastGesture = motion
+      kept.push({ line, gap: part.gap })
+    }
+
+    // AI Dungeon rejects empty replies. This notice goes only to the player.
+    let result = kept.map(p => p.line + p.gap).join("").trimEnd()
+    if (kept.length < parts.length && !/[\p{L}\p{N}\p{So}]/u.test(result)) {
+      MCPV5_BM_REQUESTED_RETRY = true
+      if (!notice.message) notice.message = retry
+      const first = key(parts[0].line)
+      if (!parts.every(p => key(p.line) === first)) return { text }
+      result = parts[0].line
+    }
+    return { text: text.match(/^\s*/)[0] + result + text.slice(text.trimEnd().length) }
   }
 
   function run(tab) {
     const currentText = MCPV5SafeText(globalThis.text, "\u200B");
-    if (tab !== "output") return { text: currentText };
-    try {
-      const result = modifier(currentText);
-      return (
-        result &&
-        typeof result === "object" &&
-        typeof result.text === "string" &&
-        result.text.length
-      ) ? {
-        text: String(result.text),
-        ...(result.stop === true ? { stop: true } : {})
-      } : { text: currentText };
-    } catch (error) {
-      log("MCP AR output error:", error);
-      return { text: currentText };
-    }
+    return tab === "output" ? modifier(currentText) : { text: currentText };
   }
 
   return { run };
@@ -48917,7 +49658,19 @@ function MCPV5UscContextText(text, config) {
   const phrases = aggressive.concat(precise).filter(value => value.length <= 70).slice(0, 8);
   if (!phrases.length) return text;
   const hint = "\n\n[Style: avoid these overused phrases when possible: " + phrases.join("; ") + "]";
-  return text.length + hint.length <= (info?.maxChars ?? Infinity) ? text + hint : text;
+  if (text.length + hint.length > (info?.maxChars ?? Infinity)) return text;
+  const cc = state.characterContinuityStableV1?.currentPlan;
+  const front = state.memory?.frontMemory;
+  if (cc?.taskDelivered && cc.operationTaskText && front && text.endsWith(front)) {
+    const at = text.lastIndexOf(cc.operationTaskText);
+    if (at >= 0) {
+      const extra = text.slice(0, at) + hint.slice(2) + "\n\n";
+      if (cc.operationTaskText.includes("\nCC Ultra Compact assessment for ")
+        && !MCPV64HasStorySpan(extra, MCPV64RecentSection(text.slice(0, at))?.span)) return text;
+      return extra + text.slice(at);
+    }
+  }
+  return text + hint;
 }
 
 function MCPV5Create_usc_e() {
@@ -50235,7 +50988,7 @@ const MCPV5_FACTORIES = {
   stackable_inventory: MCPV5Create_stackable_inventory,
   realmheart: MCPV5Create_realmheart,
   character_continuity: MCPV5Create_character_continuity,
-  ar: MCPV5Create_ar,
+  bm: MCPV5Create_bm,
   usc_e: MCPV5Create_usc_e,
   dice_roll: MCPV5Create_dice_roll,
   coin_flip: MCPV5Create_coin_flip,
@@ -50371,7 +51124,7 @@ function MCPV5StripRealmHeartContextLeak(value, plan) {
     );
     return cleaned;
   } catch (error) {
-    log("MCP V5.4.3 RealmHeart leak guard error:", error);
+    log("MCP V5.6.4 RealmHeart leak guard error:", error);
     return original;
   }
 }
@@ -50517,7 +51270,7 @@ function MCPV5RunProfile(id, tab, incomingText, plan, filterStory) {
       MCPV5Name(id) + " / " + tab + " / " +
       String(error && error.message ? error.message : error)
     );
-    log("MCP V5.6.2 module error:", MCPV5Name(id), tab, error);
+    log("MCP V5.6.4 module error:", MCPV5Name(id), tab, error);
     return { text: original, __mcpOk: false };
   } finally {
     if (!committed) {
@@ -50741,7 +51494,7 @@ function MCPV6RunCore(tab, incomingText) {
   const sharedRecords = [];
   const ran = [];
   const failed = [];
-  // Extract before AR/USC-E and before gameplay observers; leave administrative
+  // Extract before Broken Mirror/USC-E and before gameplay observers; leave administrative
   // model tasks untouched. The TAS handler still receives the final evidence.
   const tasTransport=tab==="output" && plan.effective.true_auto_stats && !transaction && !["realmheart","living_meters"].includes(schedule.commandOwner) ? MCPV61TASRecords(original) : null;
   const outputFallback = tasTransport ? tasTransport.text : original;
@@ -51099,7 +51852,7 @@ function MCPV6RunCore(tab, incomingText) {
       ]);
       const protocol = order.filter(id => protocolSet.has(id) && id !== "character_continuity").sort((a,b)=>(a==="stackable_inventory"?-1:0)-(b==="stackable_inventory"?-1:0));
       if (order.includes("character_continuity")) protocol.push("character_continuity");
-      const finalFilterOrder = ["ar", "usc_e"].filter(id => order.includes(id));
+      const finalFilterOrder = MCPV5_OUTPUT_FILTERS.filter(id => order.includes(id));
       const finalFilterSet = new Set(finalFilterOrder);
       const slowBurnSelected = order.includes("slow_burn");
       const outcomeRollId = (
@@ -51128,9 +51881,8 @@ function MCPV6RunCore(tab, incomingText) {
         plan
       );
 
-      // AR and USC-E are final visible-text filters. They run only after
-      // protocol consumers and ordinary Output arbitration, so neither can
-      // corrupt Inner Self/Auto-Cards/LC/SAE/CC machine envelopes.
+      // Filter the visible narrative once its private records have been
+      // separated. Gameplay observers receive the cleaned story.
       if (!stopped) {
         for (let i = 0; i < finalFilterOrder.length; i++) {
           const id = finalFilterOrder[i];
@@ -51430,6 +52182,7 @@ function MCPV6CancelTask(owner,reason) {
   if(reason) MCPV5RecordDiagnostic("task-canceled",owner+": "+reason);
 }
 function MCPV6CleanupDisabled(previous,next) {
+  if (previous.bm && !next.bm && state.message === MCPV5_BM_RETRY) delete state.message;
   if(previous.stackable_inventory && !next.stackable_inventory) MCPV6CancelGate();
   if(previous.slow_burn && !next.slow_burn && state.memory && state.mcpSlowBurn) {
     const store=state.mcpSlowBurn;
@@ -51453,7 +52206,60 @@ function MCPV6EventKey(tab,original) {
   if (tab === "context") event.push(info?.maxChars ?? null, info?.memoryLength ?? null);
   return MCPV5HashString(JSON.stringify(event));
 }
-function MCPV6ControlCommand(raw,root) {
+function MCPV6ControlHistoryKey(last) {
+  if (!last) return "";
+  return MCPV5HashString(JSON.stringify([last.id, last.type, last.text ?? last.rawText]));
+}
+
+// Admin commands use one ordinary generation. Output displays the saved reply.
+function MCPV6ControlPhase(root, tab, original) {
+  const turn = root.controlTurn;
+  if (!turn || typeof turn.reply !== "string" || !turn.reply.length) return null;
+
+  const action = info?.actionCount ?? -1;
+  const delta = action - turn.action;
+  const event = MCPV6EventKey("control", "");
+  const last = Array.isArray(history) ? history[history.length - 1] : null;
+  const input = root.replay?.input?.text;
+  const parsedInput = typeof input === "string" ? MCPV6ParseControl(input)?.[0] : null;
+  const historyKey = MCPV6ControlHistoryKey(last);
+  const priorHistory = turn.contextHistory ?? turn.inputHistory;
+  const commandIsLast = typeof input === "string" && ["do", "say", "story"].includes(last?.type) &&
+    [last.text, last.rawText].some(text => typeof text === "string" && (
+      text.trim() === input.trim() ||
+      (parsedInput && MCPV6ParseControl(text)?.[0] === parsedInput)
+    ));
+  const outputInHistory = tab === "output" && last?.type === "continue" &&
+    [last.text, last.rawText].some(text => typeof text === "string" && text.trim() === original.trim());
+  if (last && priorHistory !== undefined && historyKey !== priorHistory &&
+      !commandIsLast && !outputInHistory) return null;
+
+  // Counts can advance when the input and response are appended. Use the
+  // command in history or the observed Context phase to recognize the second increment.
+  let owned = delta >= 0 && (delta <= 1 ||
+    (delta === 2 && (commandIsLast || (tab === "output" && turn.contextAction === action - 1))));
+  if (turn.outputEvent) {
+    // After delivery a new Continue must resume the story. A replacement
+    // generation for the same command still gets the original answer.
+    owned = owned && (tab === "output" ? event === turn.outputEvent :
+      commandIsLast && (event === turn.contextEvent || event === turn.outputEvent));
+  }
+  if (!owned) return null;
+
+  if (tab === "context") {
+    turn.contextAction = action;
+    turn.contextHistory = historyKey;
+    turn.contextEvent = event;
+    delete turn.outputEvent;
+    const prompt = "Reply only with OK.";
+    const cap = Number.isFinite(info?.maxChars) ? Math.max(1, info.maxChars) : prompt.length;
+    return {text:prompt.slice(0, cap)};
+  }
+  turn.outputEvent = event;
+  return {text:turn.reply};
+}
+
+function MCPV6ParseControl(raw) {
   const source = String(raw).trim();
   let clean = source.replace(/^>\s*/, "");
   const action = /^(.+?)\s+(?:(says?)(?=[\s,:"“])[,:]?\s*|(?=\/mms\b))(.+)$/i.exec(clean);
@@ -51473,10 +52279,14 @@ function MCPV6ControlCommand(raw,root) {
       clean = command.trim().replace(/\.$/, "");
     }
   }
-  const m = /^\/mms\s+(\S+)(?:\s+(.*))?$/i.exec(clean);
+  return /^\/mms\s+(\S+)(?:\s+(.*))?$/i.exec(clean);
+}
+
+function MCPV6ControlCommand(raw,root) {
+  const m = MCPV6ParseControl(raw);
   if (!m) return null;
   const cmd=m[1].toLowerCase(),arg=String(m[2]||"").trim();
-  if(cmd==="help")return "MMS 5.6.2: /mms status | errors | conflicts | performance | cancel | recover | pause | resume | profile Roleplay/RPG/Lightweight/All On/All Off | cast NAME | uncast NAME | advance arc"+(root.settings.inventoryMode==="Mapped"?" | map-item SIS item | RealmHeart item | unmap-item SIS item | RealmHeart item":"");
+  if(cmd==="help")return "MMS 5.6.4: /mms status | errors | conflicts | performance | cancel | recover | pause | resume | profile Roleplay/RPG/Lightweight/All On/All Off | cast NAME | uncast NAME | advance arc"+(root.settings.inventoryMode==="Mapped"?" | map-item SIS item | RealmHeart item | unmap-item SIS item | RealmHeart item":"");
   if(cmd==="status")return (root.planSummary||[]).join("\n")+"\n"+JSON.stringify(root.lastRun||{}).slice(0,700);
   if(cmd==="errors")return (root.diagnostics||[]).slice(-10).map(d=>d.kind+": "+d.data).join("\n")||"No recorded diagnostics.";
   if(cmd==="conflicts")return (root.conflictStatus||[]).join("\n");
@@ -51579,18 +52389,21 @@ function MCPV6NameMention(text,name){
 }
 function MCPV6ThoughtSimilarity(a,b){const words=v=>new Set(String(v||"").toLowerCase().match(/\p{L}{3,}/gu)||[]);const x=words(a),y=words(b);if(x.size<3||y.size<3)return 0;let common=0;for(const w of x)if(y.has(w))common++;return common/(x.size+y.size-common);}
 function MCPV6RetryKey(plan,settings){return MCPV5HashString(JSON.stringify([info?.actionCount??-1,(Array.isArray(history)?history.slice(-6):[]).map(a=>[a?.id??null,a?.type??null,MCPV5HashString(a?.text??a?.rawText??"")]),MCPV5PlanSignature(plan,settings)]));}
+function MCPV6RetryCard(card) {
+  return card && card.keys !== MCPV5_CARD_KEYS && !MCPV5IsBmConfig(card);
+}
 function MCPV6RetrySnapshot(){
   // These persisted strings alone are a lower bound on the serialized size.
   // Skip a checkpoint known to exceed its budget before encoding the deck.
   let minimum = 0;
   for (const card of MCPV5_NATIVE_STORY_CARDS) {
-    if (!card || card.keys === MCPV5_CARD_KEYS) continue;
+    if (!MCPV6RetryCard(card)) continue;
     if (typeof card.entry === "string") minimum += card.entry.length;
     if (typeof card.description === "string") minimum += card.description.length;
     if (minimum > 120000) return null;
   }
   const data={};for(const k of Object.keys(state))if(k!=="mcpCompatibilityHost"&&k!=="mcpExactCollection")data[k]=state[k];
-  const cards=MCPV5_NATIVE_STORY_CARDS.filter(c=>c&&c.keys!==MCPV5_CARD_KEYS);
+  const cards=MCPV5_NATIVE_STORY_CARDS.filter(MCPV6RetryCard);
   const json=MCPV5CloneStateValue({data,cards},120000);return json.ok?json.value:null;
 }
 function MCPV6RetryDeckSignature(cards){return JSON.stringify((cards||[]).map(c=>c.id??[c.keys,c.type,c.title]));}
@@ -51612,7 +52425,7 @@ function MCPV6RestoreRetry(root,key,raw,filterEdit=false){
   const now=MCPV6RetrySnapshot();
   const matches=now&&(filterEdit?cp.postFilterHash&&MCPV61RetryFilterHash(now)===cp.postFilterHash:MCPV5HashString(JSON.stringify(now))===cp.postHash);
   if(!matches||MCPV6RetryDeckSignature(now.cards)!==MCPV6RetryDeckSignature(cp.before.snap.cards)){MCPV5RecordDiagnostic("retry-reconcile-skipped","State or Story Cards changed since previous response.");if(!filterEdit)root.retryCheckpoint=null;return false;}
-  const before=cp.before.snap;const physical=MCPV5_NATIVE_STORY_CARDS.filter(c=>c&&c.keys!==MCPV5_CARD_KEYS);
+  const before=cp.before.snap;const physical=MCPV5_NATIVE_STORY_CARDS.filter(MCPV6RetryCard);
   // Only restore in-place when the exact deck identities and post-state still match.
   for(const k of Object.keys(state))if(k!=="mcpCompatibilityHost"&&k!=="mcpExactCollection"&&!Object.prototype.hasOwnProperty.call(before.data,k))delete state[k];
   for(const k of Object.keys(before.data))state[k]=before.data[k];
@@ -51721,6 +52534,139 @@ function MCPV62WithholdInnerResponse(root,key,filterSignature,disabled,debugDisa
   return withheld;
 }
 
+// A hook-local receipt links the module's verified proposal to the host result.
+let MCPV64PreparedCC = null;
+
+// Read a single platform section. Retain the exact substring only for this
+// hook so a later context rewrite cannot invalidate a positional reference.
+function MCPV64RecentSection(value) {
+  const source = String(value || "");
+  const heading = /^[ \t]*Recent Story:[ \t]*/gim;
+  const match = heading.exec(source);
+  if (!match || match.index < Math.max(0, Number(info?.memoryLength) || 0)) return null;
+  const start = heading.lastIndex;
+  if (heading.exec(source)) return null;
+  const rest = source.slice(start);
+  const stop = rest.search(/(?:^|\n)[ \t]*(?:\[?[ \t]*(?:Author['’]s Note|Last Action|Front Memory|Buffer Tokens?|Plot Essentials|Story Cards?|World Lore|AI Instructions|Story Summary|Memory)[ \t]*:|<\/?(?:SYSTEM|CC_FRONT_MEMORY|LM_FRONT_MEMORY|SIS_FRONT_MEMORY|MMS_SIS_GATE|LC_PRIVATE)\b[^>\r\n]*>)/i);
+  const body = (stop < 0 ? rest : rest.slice(0,stop)).trimEnd();
+  if (!body.trim()) return null;
+  return {body, span: source.slice(match.index, start + body.length)};
+}
+
+function MCPV64HasStorySpan(text, span) {
+  // Matching a substring is insufficient. An extension or a duplicate after
+  // the selected passages would change which events "last" and "prior" mean.
+  return !!span && MCPV64RecentSection(text)?.span === span;
+}
+
+function MCPV64BeforeFrontMemory(text, front) {
+  if (!front) return text;
+  const at = text.lastIndexOf(front);
+  return at >= 0 && !text.slice(at + front.length).trim() ? text.slice(0, at) : text;
+}
+
+function MCPV64PreviousCCContext() {
+  const cc = state.characterContinuityStableV1;
+  const previous = cc?.currentPlan;
+  if (!previous?.taskDelivered || previous.completed || !previous.operationTaskText) return null;
+  const front = String(state.memory?.frontMemory || "");
+  if (!front || !cc.frontMemoryOwnsBlock) return null;
+  return {previous: true, task: previous.operationTaskText, front,
+    suffix: previous.operationTaskText + "\n\n" + front, pending: null};
+}
+
+function MCPV64CanReplayCCContext(cached, original) {
+  // An input-less regeneration may follow Output, which clears the owned
+  // Front Memory and completes its plan. Cached text alone cannot authorize it.
+  if (!cached.text.includes(MCPV5_CC_FRONT_MEMORY_BEGIN)) return true;
+  const plan = state.characterContinuityStableV1?.currentPlan;
+  const front = state.memory?.frontMemory;
+  if (plan?.operationTaskText?.includes("\nCC Ultra Compact assessment for ")) {
+    const external = state.characterContinuityStableV1.frontMemoryExternal;
+    const section = MCPV64RecentSection(MCPV64BeforeFrontMemory(original, external));
+    const at = cached.text.lastIndexOf(plan.operationTaskText);
+    if (!section || at < 0 || !MCPV64HasStorySpan(cached.text.slice(0, at), section.span)) return false;
+  }
+  return !!(plan?.taskDelivered && !plan.completed && plan.operationTaskText &&
+    front?.includes(MCPV5_CC_FRONT_MEMORY_BEGIN) && cached.text.endsWith(front) &&
+    cached.text.includes(plan.operationTaskText));
+}
+
+function MCPV64FinalizeCCContext(result, original, plan, root, originalFront) {
+  const prepared = MCPV64PreparedCC;
+  if (!prepared || !state.characterContinuityStableV1?.currentPlan?.taskDelivered) return;
+  const text = result.text;
+  const at = text.lastIndexOf(prepared.suffix);
+  const memory = String(state.memory?.frontMemory || "");
+  const ccBlock = MCPV5ExtractOwnedFrontMemoryBlock(prepared.front,
+    MCPV5_CC_FRONT_MEMORY_BEGIN, MCPV5_CC_FRONT_MEMORY_END);
+  const competingTask = result.stop || root.transaction || root.blockedTask ||
+    (state.vars?.awaitingGate && state.vars?.mmsGateId) ||
+    (state.livingThoughts?.pendingChar && text.includes("<LC_PRIVATE>")) ||
+    (state.InnerSelf?.agent?.trim() && /SHORT TASK \(REQUIRED\)|THOUGHT-WRITING FORMAT|CHOOSE ONLY ONE FORM/i.test(text));
+
+  if (!prepared.previous && !competingTask && at >= 0 && ccBlock && memory.endsWith(ccBlock)) {
+    // Move later contributions ahead of CC's complete task. Its final
+    // instruction must also agree with the live, shared Front Memory.
+    const suffix = prepared.suffix.slice(0, -prepared.front.length) + memory;
+    const later = text.slice(at + prepared.suffix.length);
+    let final = text.slice(0, at) + suffix;
+    if (later.trim()) {
+      const separator = later.match(/^\s*/)[0];
+      final = text.slice(0, at) + later.slice(separator.length) + (separator || "\n\n") + suffix;
+    }
+    const storyOK = !prepared.storySpan || (MCPV64HasStorySpan(MCPV64BeforeFrontMemory(original, originalFront), prepared.storySpan)
+      && MCPV64HasStorySpan(final.slice(0, final.length - suffix.length), prepared.storySpan));
+    if (!storyOK) prepared.invalidEvidence = true;
+    if (storyOK && final.length <= (info?.maxChars ?? Infinity)) {
+      result.text = final;
+      return;
+    }
+  }
+
+  // An exclusive prompt takes precedence. Remove only this hook's exact
+  // private instructions, retaining the external portion of Front Memory.
+  if (at >= 0 && text !== original) {
+    const external = prepared.front.slice(0, -ccBlock.length);
+    result.text = text.slice(0, at) + external + text.slice(at + prepared.suffix.length);
+  }
+  // A second Context can switch to an exclusive owner before CC runs. Its
+  // platform input may still contain the previously committed Front Memory.
+  else if (ccBlock && prepared.previous && original.endsWith(prepared.front)) {
+    const oldFrontAt = result.text.lastIndexOf(prepared.front);
+    if (oldFrontAt >= 0) {
+      const blockAt = oldFrontAt + prepared.front.lastIndexOf(ccBlock);
+      result.text = result.text.slice(0, blockAt) + result.text.slice(blockAt + ccBlock.length);
+    }
+  }
+  MCPV5RunProfile("character_continuity", "deferContextOperation", result.text, plan);
+  // The state size guard or an error during status-card maintenance can
+  // prevent the normal deferral. Never leave a discarded task authorized.
+  const current = state.characterContinuityStableV1?.currentPlan;
+  if (current?.taskDelivered) {
+    current.taskDelivered = false;
+    current.task = "none";
+    if (ccBlock && state.memory?.frontMemory?.endsWith(ccBlock)) {
+      state.memory.frontMemory = state.memory.frontMemory.slice(0, -ccBlock.length);
+    }
+  }
+}
+
+function MCPV5FilterSignature(plan) {
+  const bm = plan.effective.bm && MCPV5BmVault();
+  const usc = plan.effective.usc_e && MCPV5_NATIVE_STORY_CARDS.find(MCPV5IsUscConfig);
+  // BM can use player dialogue older than the host’s four-entry event key.
+  // Treat changed evidence like a rule edit to avoid repeating gameplay effects.
+  const historyKeys = plan.effective.bm && Array.isArray(history)
+    ? history.slice(-(MCPV5_BM_MAX_TURNS * 2 + 2)).map(row => [
+      row?.type, MCPV5HashString(MCPV5BmHistoryText(row))
+    ]) : [];
+  // Invalidate only BM's cached output when swapping filters within this MMS release.
+  const inputs = [bm ? bm.description || "" : null, usc?.entry || "", historyKeys];
+  if (plan.effective.bm) inputs.push("bm-334055924683");
+  return MCPV5HashString(JSON.stringify(inputs));
+}
+
 function MCPV5Run(tab,incomingText) {
   const original=MCPV5SafeText(incomingText,"\u200B");const started=Date.now();
   if (tab === "output") {
@@ -51730,63 +52676,80 @@ function MCPV5Run(tab,incomingText) {
   let root=MCPV5Root();
   // The configuration is synchronized before replay checks, so edits still apply.
   const plan=MCPV5SyncControls();root=MCPV5Root();
-  const key=MCPV6EventKey(tab,original)+":"+MCPV5PlanSignature(plan,root.settings);
+  const eventKey = MCPV6EventKey(tab, original);
+  const key = eventKey + ":" + MCPV5PlanSignature(plan, root.settings);
   const cached=root.replay?.[tab];
-  const uscConfig = plan.effective.usc_e ? MCPV5_NATIVE_STORY_CARDS.find(MCPV5IsUscConfig) : null;
-  const filterSignature = plan.effective.usc_e ? MCPV5HashString(uscConfig?.entry || "") : "";
-  if (tab !== "input" && root.controlTurn &&
-      Math.abs((info?.actionCount ?? -1) - root.controlTurn.action) <= 1) {
-    const reply = root.controlTurn.reply;
-    // A stopped Context does not receive Output. Consume this command now
-    // so that a subsequent Continue can generate normally.
-    root.controlTurn = null;
-    if (tab === "context") return {text:original, stop:true};
-    return {text:reply};
-  }
-  if(cached?.key===key && typeof cached.text==="string") {
-    if (tab === "input" && typeof cached.controlReply === "string") {
-      state.message = cached.controlReply;
-      root.controlTurn = {action:info?.actionCount ?? -1, reply:cached.controlReply};
+  if (tab === "input") {
+    // A profile command changes the plan. Deduplicate its effects using the
+    // input event itself, even when its settings changed the normal replay key.
+    const sameCommand = typeof cached?.controlReply === "string" && cached.text === original &&
+      typeof cached.key === "string" && cached.key.startsWith(eventKey + ":");
+    const reply = sameCommand ? cached.controlReply : MCPV6ControlCommand(original, root);
+    if (reply !== null) {
+      state.message = reply;
+      const last = Array.isArray(history) ? history[history.length - 1] : null;
+      root.controlTurn = {action:info?.actionCount ?? -1, reply, inputHistory:MCPV6ControlHistoryKey(last)};
+      root.replay ||= {};
+      root.replay.input = {key, text:original, stop:false, controlReply:reply};
+      return {text:original};
     }
+    if (typeof cached?.controlReply === "string") delete root.replay.input;
+  } else if (root.controlTurn) {
+    const result = MCPV6ControlPhase(root, tab, original);
+    if (result) return result;
+  }
+  if (root.controlTurn && state.message === root.controlTurn.reply) delete state.message;
+  root.controlTurn = null;
+
+  const uscConfig = tab === "context" && plan.effective.usc_e
+    ? MCPV5_NATIVE_STORY_CARDS.find(MCPV5IsUscConfig) : null;
+  const filterOutput = tab === "output" && MCPV5_OUTPUT_FILTERS.some(id => plan.effective[id]);
+  const filterSignature = filterOutput && cached?.key === key ? MCPV5FilterSignature(plan) : "";
+  if(cached?.key===key && typeof cached.text==="string" &&
+      (tab !== "context" || !plan.effective.character_continuity || MCPV64CanReplayCCContext(cached, original))) {
     if(tab==="output" && MCPV62CachedDebugVisible(root,cached) && !MCPV62InnerDebugDisplayEnabled()) {
       return MCPV62WithholdInnerResponse(root,key,filterSignature,false,true);
     }
     let replayReconciled=false;
-    if(tab==="output" && plan.effective.usc_e && !cached.administrative && cached.filterSignature!==filterSignature){
-      if(plan.selected.every(id=>id==="ar"||id==="usc_e")){
+    if (filterOutput && !root.optionalPaused && !cached.administrative &&
+        cached.filterSignature !== filterSignature) {
+      if (plan.selected.every(id => MCPV5_OUTPUT_FILTERS.includes(id))) {
         // A pure presentation setup has no gameplay effects to duplicate.
-        let visible=original;
-        for(const id of ["ar","usc_e"])if(plan.effective[id]){const r=MCPV5RunProfile(id,"output",visible,plan);if(r?.__mcpOk)visible=MCPV5ApplyOutputGuard(id,r.text,visible,visible);}
-        cached.text=visible;cached.filterSignature=filterSignature;
+        let visible = original;
+        for (const id of MCPV5_OUTPUT_FILTERS) {
+          if (!plan.effective[id]) continue;
+          const result = MCPV5RunProfile(id, "output", visible, plan);
+          if (!result?.__mcpOk) continue;
+          visible = MCPV5ApplyOutputGuard(id, result.text, visible, visible);
+          if (id === "bm") cached.bmRetry = MCPV5_BM_REQUESTED_RETRY;
+        }
+        cached.text = visible;
+        cached.filterSignature = MCPV5FilterSignature(plan);
       } else {
         // Only re-run the pipeline when we can verify and undo the previous
         // effects without overwriting the new rule or unrelated player edits.
         replayReconciled=MCPV6RestoreRetry(root,MCPV6RetryKey(plan,root.settings),original,true);
         if(!replayReconciled&&cached.pendingFilterSignature!==filterSignature){
-          state.message="Updated USC-E rules will apply to the next new response; the previous response's gameplay effects cannot safely be reconciled.";
+          state.message="Updated output filter rules or story history will apply to the next new response. Previous gameplay effects cannot safely be reconciled.";
           cached.pendingFilterSignature=filterSignature;
           MCPV5RecordDiagnostic("replay-cleanup-deferred","Retained committed visible evidence; no safe checkpoint for the configuration edit.");
         }
       }
     }
     if (!replayReconciled) {
+      // The player may have dismissed the notice since the cached generation.
+      // Mirror only BM's own message and respect notices from other modules.
+      if (cached.bmRetry === true && !state.message) state.message = MCPV5_BM_RETRY;
+      if (cached.bmRetry === false && state.message === MCPV5_BM_RETRY) delete state.message;
       const text = cached.uscContext ? MCPV5UscContextText(cached.text, uscConfig) : cached.text;
       return cached.stop ? {text, stop:true} : {text};
     }
   }
   if(tab==="input") {
-    root.controlTurn=null;root.blockedTask=null;root.retryCheckpoint=null;root.innerThoughtReceipt=null;
+    root.blockedTask=null;root.retryCheckpoint=null;root.innerThoughtReceipt=null;
     if((!plan.effective.inner_self || plan.dependencyOnly?.inner_self) && state.InnerSelf) state.InnerSelf.agent="";
     if(state.vars?.awaitingGate && !state.vars.mmsGateId){MCPV6CancelGate("Canceled legacy unbound inventory request; please reissue it.");}
     if(state.vars?.awaitingGate && state.vars.mmsGateId && /^\s*(?:>\s*you\s*)?\//i.test(original)) MCPV6CancelGate("Previous inventory request canceled before new command.");
-    const reply=MCPV6ControlCommand(original,root);
-    if (reply !== null) {
-      state.message = reply;
-      root.controlTurn = {action:info?.actionCount ?? -1, reply};
-      root.replay ||= {};
-      root.replay.input = {key, text:original, stop:false, controlReply:reply};
-      return {text:original};
-    }
     if(plan.selected.length) MCPV6Registry(root,original.slice(0,12000));
     if(!MCPV6MechanicalOutcome(root,plan,original))root.mechanicalRoll=null;
   }
@@ -51815,6 +52778,16 @@ function MCPV5Run(tab,incomingText) {
       return MCPV62WithholdInnerResponse(root,key,filterSignature,false);
     }
   }
+  // A newly processed Input can restore CC's pre-generation plan on Retry.
+  // Previously cached Context and Output then refer to the discarded plan.
+  if (tab === "input" && plan.effective.character_continuity && root.replay) {
+    delete root.replay.context;
+    delete root.replay.output;
+  }
+  const ccOriginalFront = tab === "context" && plan.effective.character_continuity
+    ? String(state.memory?.frontMemory || "") : "";
+  MCPV64PreparedCC = tab === "context" && plan.effective.character_continuity
+    ? MCPV64PreviousCCContext() : null;
   const result=MCPV6RunCore(tab,original);root=MCPV5Root();
   if(tab==="output"&&plan.effective.true_auto_stats){for(const c of MCPV5_NATIVE_STORY_CARDS){if(c&&/ (?:Stats|Talents|Skills|Inventory|Modifiers|Storage)$/.test(String(c.title||""))&&/player/i.test(String(c.type||""))&&typeof c.description==="string"&&c.description.length>9500){const lines=c.description.split("\n");let used=0;const retained=[];for(const l of lines){if(!/^Log \d+\s*\|/.test(l)||used+l.length<8500){retained.push(l);used+=l.length+1;}}c.description=retained.join("\n");}}}
   if(tab==="context"&&root.settings.outcomeMode==="Mechanical"&&root.mechanicalRoll&&Math.abs((info?.actionCount??-1)-root.mechanicalRoll.action)<=1&&!root.transaction&&!root.actionSchedule?.commandOwner) {
@@ -51854,6 +52827,8 @@ function MCPV5Run(tab,incomingText) {
     if(retryBefore && !run.transaction && (!run.commandOwner || run.commandOwner==="stackable_inventory"))MCPV6CommitRetry(root,retryKey,original,retryBefore);
     else root.retryCheckpoint=null;
   }
+  if (tab === "context") MCPV64FinalizeCCContext(result, original, plan, root, ccOriginalFront);
+
   // Keep the core context in the cache. A player can edit the USC-E card
   // between retries, and updating this hint doesn't require running modules again.
   const uscContext = tab === "context" && plan.effective.usc_e && !root.transaction &&
@@ -51862,10 +52837,14 @@ function MCPV5Run(tab,incomingText) {
   if (result.text.length <= 50000) {
     root.replay[tab] = {
       key, text: result.text, stop: tab === "context" && result.stop === true,
-      filterSignature, uscContext,
+      // A filter may have initialized its own card on this very response.
+      filterSignature: filterOutput ? MCPV5FilterSignature(plan) : "", uscContext,
       administrative: !!(root.lastRun?.transaction || root.lastRun?.commandOwner),
       privateDebugVisible: tab === "output" && MCPV62_DEBUG_TASK_VISIBLE
     };
+    if (tab === "output" && root.lastRun?.ran?.includes("bm")) {
+      root.replay.output.bmRetry = MCPV5_BM_REQUESTED_RETRY;
+    }
   } else {
     delete root.replay[tab];
   }
@@ -51879,5 +52858,5 @@ function MCPV5Run(tab,incomingText) {
 try {
   MCPV5SyncControls();
 } catch (error) {
-  log("MCP V5.6.2 initialization error:", error);
+  log("MCP V5.6.4 initialization error:", error);
 }
