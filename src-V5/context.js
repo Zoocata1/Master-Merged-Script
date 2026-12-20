@@ -1,4 +1,4 @@
-// MASTER SCRIPT V5.6.2 — Context
+// MASTER SCRIPT V5.6.4 — Context
 const modifier = (text) => {
   const original = (
     typeof text === "string" && text.length
@@ -18,7 +18,7 @@ const modifier = (text) => {
     }
     return { text: original };
   } catch (error) {
-    log("MCP V5.6.2 context error:", error);
+    log("MCP V5.6.4 context error:", error);
     return { text: original };
   }
 }
