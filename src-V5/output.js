@@ -1,4 +1,4 @@
-// MASTER SCRIPT V5.6.2 — Output
+// MASTER SCRIPT V5.6.4 — Output
 const modifier = (text) => {
   const original = (
     typeof text === "string" && text.length
@@ -47,7 +47,7 @@ const modifier = (text) => {
     }
     return { text: withLeadingSpace(fallback()) };
   } catch (error) {
-    try { log("MCP V5.6.2 output error:", error); } catch (_) {}
+    try { log("MCP V5.6.4 output error:", error); } catch (_) {}
     return { text: withLeadingSpace(fallback()) };
   }
 }
